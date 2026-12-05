@@ -29,15 +29,10 @@ import {
   collection,
   doc,
   getDoc,
-  getDocs,
   increment,
-  limit,
-  orderBy,
-  query,
   serverTimestamp,
   setDoc,
   updateDoc,
-  where,
 } from 'firebase/firestore';
 import { db, ensureSignedIn } from '../firebase.js';
 import { pkConfig as C } from '../config.js';
@@ -261,20 +256,6 @@ export async function saveBlockCommit(session, blockIdx, fields) {
 /** Randomness audit: sessions/{id}/audits/after_block_{blockIdx} */
 export async function saveAudit(session, blockIdx, fields) {
   await setDoc(doc(session, 'audits', `after_block_${blockIdx}`), fields);
-}
-
-/** Past completed sessions for an automated-test user (automated modes only). Returns raw documents. */
-export async function listCompletedSessionsForUid(uid) {
-  const snap = await getDocs(
-    query(
-      collection(db, C.PRESCREEN_COLLECTION),
-      where('participant_id', '==', uid),
-      where('completed', '==', true),
-      orderBy('createdAt', 'asc'),
-      limit(50),
-    ),
-  );
-  return snap.docs;
 }
 
 // ── Prolific session claims (one session per Prolific SESSION_ID) ────────────

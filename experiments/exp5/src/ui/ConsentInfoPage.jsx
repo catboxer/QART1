@@ -1,20 +1,26 @@
 import React, { useId, useState } from 'react';
-import { pkConfig as C } from '../config.js';
 
 // Base version; the displayed/stored version carries a suffix for the form
 // variant shown (Prolific-recruited vs. directly recruited participants).
-export const CONSENT_VERSION = 'STUDY_2_CONSENT_V1_2026-11-11';
+export const CONSENT_VERSION = 'STUDY_2_CONSENT_V2_2026-11-17';
 
-const PI_NAME = 'Prof. Dr. Markus A. Maier';
+export const PI_NAME = 'Prof. Dr. Markus A. Maier';
 const PI_EMAIL = 'markus.maier@psy.lmu.de';
 const RESEARCHER_NAME = 'Andrea Campbell';
 export const CONTACT_EMAIL = 'a.campbell@lmu.de';
-const DATA_PROTECTION_NAME = 'Prof. Dr. Nicolae Nistor';
-const DATA_PROTECTION_EMAIL = 'datenschutz.psychologie@psy.lmu.de';
-const ETHICS_REFERENCE = 'Pending assignment';
+export const DATA_PROTECTION_NAME = 'Prof. Dr. Nicolae Nistor';
+export const DATA_PROTECTION_EMAIL = 'datenschutz.psychologie@psy.lmu.de';
+// LMU-wide data protection officer and the supervisory authority for LMU (a Bavarian public body)
+export const LMU_DPO_NAME = 'Dr. Marco Wehling';
+export const LMU_DPO_PHONE = '+49 89 2180-2414';
+export const SUPERVISORY_AUTHORITY_NAME = 'the Bavarian State Commissioner for Data Protection (Der Bayerische Landesbeauftragte für den Datenschutz)';
+export const SUPERVISORY_AUTHORITY_URL = 'https://www.datenschutz-bayern.de';
+export const ETHICS_REFERENCE = 'Pending assignment';
+// Stated in the consent text. Deliberately not C.BLOCKS_TOTAL, which is set to 5 for preview/testing.
+const CONSENT_BLOCKS = 80;
 const FIRST_SESSION_MINUTES = 25;
 const LATER_SESSION_MINUTES = 5;
-const RETENTION_DEADLINE = 'December 30, 2028';
+export const RETENTION_DEADLINE = 'December 30, 2028';
 export const FRIENDLY_TITLE = 'Study 2 – Mind & Temporal Structure';
 export const FORMAL_TITLE =
   'Paired-Delta Protocol: Study 2 - A Preregistered Replication and Extension of the Pilot Study';
@@ -226,10 +232,12 @@ export default function ConsentInfoPage({
   // are not asked for an email, so the two email-contact questions apply
   // (and are required) only to direct participants.
   const hasEmail = !isProlific && !wantsUserId && email.trim() !== '';
+  // Contact answers apply when there is a way to reach the person: an email, or (Prolific) the platform.
+  const canBeContacted = hasEmail || isProlific;
   const emailValid = isProlific || wantsUserId || EMAIL_RE.test(email.trim());
   // The two contact questions are about emailing the participant, so they only
   // apply when an email is given.
-  const needsContactAnswers = !isProlific && !wantsUserId;
+  const needsContactAnswers = !wantsUserId;
   const contactAnswered =
     !needsContactAnswers || (resultsContact !== null && futureContact !== null);
 
@@ -267,8 +275,8 @@ export default function ConsentInfoPage({
         multiSession: true,
         dataHandling: true,
       },
-      resultsContact: hasEmail && !!resultsContact,
-      futureContact: hasEmail && !!futureContact,
+      resultsContact: canBeContacted && !!resultsContact,
+      futureContact: canBeContacted && !!futureContact,
       email: hasEmail ? email.trim() : null,
       wantsUserId,
       prolificId: isProlific ? prolificId : null,
@@ -321,6 +329,15 @@ export default function ConsentInfoPage({
           </a>
         </p>
         <p style={{ margin: '0.25rem 0' }}>
+          <strong>Data protection officer of LMU:</strong>{' '}
+          {LMU_DPO_NAME}, Behördlicher Datenschutzbeauftragter,
+          Ludwig-Maximilians-Universität München, Geschwister-Scholl-Platz 1,
+          80539 München
+          <br />
+          <strong>Contact:</strong>{' '}
+          Tel. {LMU_DPO_PHONE}
+        </p>
+        <p style={{ margin: '0.25rem 0' }}>
           <strong>Ethics committee reference:</strong>{' '}
           {ETHICS_REFERENCE}
         </p>
@@ -338,10 +355,11 @@ export default function ConsentInfoPage({
         </p>
         <p>
           The random numbers come from a quantum random number
-          generator. This device produces numbers from the random
-          behaviour of particles of light (photons). Nobody, including
-          the researchers, can predict this behaviour in advance, so
-          the numbers work like a perfectly fair coin flip.
+          generator, a device that produces numbers from unpredictable
+          physical events instead of a computer formula. In this study
+          it measures single particles of light. Nobody, including the
+          researchers, can predict the numbers, so they work like a
+          fair coin flip.
         </p>
         <p>
           This is experimental research. The study is not a test of
@@ -370,7 +388,7 @@ export default function ConsentInfoPage({
           During the task, you will focus on an assigned target color
           and mentally intend for the target color result to exceed
           50%. There is no required mental strategy. Each session
-          consists of {C.BLOCKS_TOTAL} blocks, and you will receive
+          consists of {CONSENT_BLOCKS} blocks, and you will receive
           experimental feedback after each block.
         </p>
         <p>
@@ -381,12 +399,19 @@ export default function ConsentInfoPage({
             ', and completing all five sessions is not required to retain payment for sessions you have already completed'}
           .
         </p>
+        <p>
+          Immediate experimental feedback is part of the task but does
+          not constitute an individual assessment of psychic,
+          anomalous, psychological, or diagnostic ability. The study
+          will not provide participants with an individualized
+          assessment of such abilities.
+        </p>
       </Section>
 
       {/* 4. Questionnaires */}
       <Section title="Questionnaires">
         <p>
-          The first session includes 77 questionnaire items covering
+          The first session includes 80 questionnaire items, including three attention checks, covering
           demographic characteristics, meditation experience, beliefs
           and experiences concerning anomalous phenomena,
           self-assessed intuitive or extrasensory ability,
@@ -397,6 +422,14 @@ export default function ConsentInfoPage({
           Later sessions may ask brief questions about your focus,
           calmness, confidence, self-selected mental approach, surroundings, and
           experience during that session.
+        </p>
+        <p>
+          Some questions may feel personal. You must provide a response
+          to each required questionnaire item in order to continue. Where
+          "Prefer not to answer" is offered, selecting that option counts
+          as a response. Required items cannot be left blank. You may stop
+          participating at any time
+          {isVolunteer ? '.' : '; compensation is provided for each completed session.'}
         </p>
       </Section>
 
@@ -538,40 +571,6 @@ export default function ConsentInfoPage({
             </li>
           )}
         </ul>
-        <p>
-          Research responses are stored on a server at
-          Ludwig-Maximilians-Universität München (LMU), under a
-          participant code rather than directly under your name or
-          email address.
-        </p>
-        {isVolunteer ? (
-          <p>
-            If you give your email address, it is connected to your
-            participant code in a separate restricted linkage record.
-            This makes the data pseudonymized until the linkage record is
-            destroyed. {RESEARCHER_NAME} will have routine access to the
-            linkage record. {PI_NAME} may access it when necessary for
-            project oversight. If you choose a user ID instead, no email
-            address is stored, and your ID is kept only in scrambled
-            (one-way) form.
-          </p>
-        ) : (
-          <p>
-            Your {isProlific ? 'Prolific ID' : 'email address'} is
-            connected to your participant code in a separate restricted
-            linkage record. This makes the data pseudonymized until the
-            linkage record is destroyed. {RESEARCHER_NAME} will have routine
-            access to the linkage record. {PI_NAME} may access it when
-            necessary for project oversight.
-          </p>
-        )}
-        {!isVolunteer && (
-          <p>
-            {isProlific
-              ? 'You are paid through Prolific, which receives none of your answers.'
-              : 'You are paid by gift card through Tremendous (USA), which receives your email address and the amount to be paid, but none of your answers.'}
-          </p>
-        )}
       </Section>
 
       {/* 9. Data retention and sharing */}
@@ -581,10 +580,7 @@ export default function ConsentInfoPage({
           long as necessary for approved contact, withdrawal,{' '}
           {isVolunteer ? '' : 'payment administration, '}and data
           verification, and no later than{' '}
-          {RETENTION_DEADLINE}. A future extension would require
-          appropriate approval and possibly revised participant
-          information; this consent does not give advance permission
-          for an unspecified extension.
+          {RETENTION_DEADLINE}.
         </p>
         <p>
           After removal of the linkage information and review of
@@ -609,14 +605,24 @@ export default function ConsentInfoPage({
       {/* 10. Email use */}
       <Section title={isProlific ? 'Contact and study updates' : 'Email use'}>
         {isProlific ? (
-          <p>
-            Your Prolific ID is used to link your study sessions together,
-            for payment through Prolific, and to contact you through
-            Prolific. It is
-            stored in a restricted linkage record separate
-            from the primary research dataset. The research team can
-            only contact you through Prolific.
-          </p>
+          <>
+            <p>
+              Your Prolific ID is used to link your study sessions together,
+              for payment through Prolific, and to contact you through
+              Prolific. It is
+              stored in a restricted linkage record separate
+              from the primary research dataset. The research team can
+              only contact you through Prolific, and only if you opt in
+              below.
+            </p>
+            <p>
+              If you choose to receive the study results, or you are open
+              to taking part in future studies, answer Yes to the relevant
+              question below. For both, we will contact you through
+              Prolific. Neither
+              choice affects your participation or compensation.
+            </p>
+          </>
         ) : (
           <>
             {isVolunteer ? (
@@ -646,24 +652,12 @@ export default function ConsentInfoPage({
               If you are open to taking part in future studies,
               answer Yes to the second question below. Neither choice
               affects your participation{isVolunteer ? '' : ' or compensation'}.
-              If you answer these questions again in a later session,
-              your most recent answers are the ones we use.
             </p>
           </>
         )}
-        <p>
-          Immediate experimental feedback is part of the task but does
-          not constitute an individual assessment of psychic,
-          anomalous, psychological, or diagnostic ability. The study
-          will not provide participants with an individualized
-          assessment of such abilities.
-        </p>
       </Section>
 
       {/* 10b. How your data are handled */}
-      {/* TODO(DPO): confirm wording and add legal basis / transfer
-          safeguards for the US-based processors (Netlify, Tremendous)
-          before launch. */}
       <Section title="How your data are handled">
         <p>
           <strong>Research responses</strong> (questionnaires, task
@@ -672,29 +666,30 @@ export default function ConsentInfoPage({
           (LMU) under your participant code.
         </p>
         <p>
-          <strong>Linkage record.</strong> Your{' '}
-          {isProlific
-            ? 'Prolific ID'
-            : isVolunteer
-              ? 'email address, if you give one,'
-              : 'email address'}{' '}
-          is kept in a
-          separate restricted record that connects it to your
-          participant code. It is not part of
-          the research dataset.
+          <strong>Linkage record.</strong>{' '}
+          {isVolunteer
+            ? 'If you give your email address, it is connected to your participant code in a separate restricted linkage record, which is not part of the research dataset. If you choose a user ID instead, no email address is stored, and your ID is kept only in scrambled (one-way) form. '
+            : `Your ${isProlific ? 'Prolific ID' : 'email address'} is connected to your participant code in a separate restricted linkage record, which is not part of the research dataset. `}
+          This makes the data pseudonymized until the linkage record is
+          destroyed. {RESEARCHER_NAME} will have routine access to the
+          linkage record. {PI_NAME} may access it when necessary for
+          project oversight.
         </p>
         <p>
           <strong>Website hosting (Netlify, USA).</strong> The study
-          website is delivered by Netlify. As with any website, Netlify
-          receives your IP address when your browser connects. The
-          study also uses a Netlify function to request random numbers
-          from the quantum random number generator hosted on LMU
-          servers and pass them on to your browser. The random numbers
-          therefore pass through Netlify in transit; the study does
-          not store them there. Netlify does not receive your
-          questionnaire answers, your{' '}
-          {isProlific ? 'Prolific ID' : 'email address'}, or your
-          participant code.
+          website is hosted by Netlify. Netlify sees your IP address
+          and the web address you opened
+          {isProlific
+            ? ', which includes your Prolific ID, study ID and session ID'
+            : isVolunteer
+              ? ''
+              : ', which includes your personal payment code'}
+          , and may keep them in its server logs. It does not see your
+          questionnaire answers,{' '}
+          {isProlific ? '' : 'your email address, '}
+          or your participant code. Random numbers for the task pass
+          through Netlify on their way to your browser but are not
+          stored there.
         </p>
         {!isVolunteer && (
         <p>
@@ -704,6 +699,47 @@ export default function ConsentInfoPage({
             : 'You are paid by the research team through Tremendous (USA), which receives your email address and the amount to be paid, but none of your answers.'}
         </p>
         )}
+        <p>
+          <strong>Transfers outside the EU.</strong> Transfers to Netlify
+          (USA) rely on its certification under the EU–US Data Privacy
+          Framework, with standard contractual clauses as a fallback.
+          {!isProlific && !isVolunteer &&
+            ' Transfers to Tremendous (USA) rely on standard contractual clauses.'}
+        </p>
+      </Section>
+
+      {/* 10c. Legal basis, rights and complaints */}
+      <Section title="Legal basis, your rights and complaints">
+        <p>
+          <strong>Legal basis.</strong> LMU is responsible for your
+          data. We process it with your consent (Art. 6(1)(a) GDPR; for
+          sensitive questionnaire answers, Art. 9(2)(a) GDPR).
+        </p>
+        <p>
+          <strong>Your rights.</strong> You can ask to see, correct,
+          delete, restrict or move your data, or object to its use, as
+          long as it can still be linked to you. To do so, contact the
+          research team at{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. You
+          can withdraw your consent at any time; this does not affect
+          what was done before. Data that has been fully anonymized and
+          shared openly, for example on the Open Science Framework,
+          cannot be deleted afterwards. For questions about data
+          protection, you can also contact LMU's data protection
+          officer, {LMU_DPO_NAME}, by phone at {LMU_DPO_PHONE}.
+        </p>
+        <p>
+          <strong>Complaints.</strong> You can complain to{' '}
+          {SUPERVISORY_AUTHORITY_NAME},{' '}
+          <a
+            href={SUPERVISORY_AUTHORITY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            www.datenschutz-bayern.de
+          </a>
+          .
+        </p>
       </Section>
 
       {/* 11. Required eligibility and consent choices */}
@@ -871,9 +907,11 @@ export default function ConsentInfoPage({
               <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>
                 After you agree, you will be shown a user ID made of four
                 words. Write it down: it is the only way to link your later
-                sessions, and nobody can recover it for you. Without an
-                email, we cannot contact you with results or about future
-                studies.
+                sessions, and nobody can recover it for you. You must enter
+                it each time you return, or your sessions will not be linked
+                together. Without an email, we cannot contact you with
+                results or about future studies. If you have questions or
+                problems, contact {CONTACT_EMAIL}.
               </div>
             )}
           </fieldset>
@@ -972,14 +1010,16 @@ export default function ConsentInfoPage({
           </p>
 
           <YesNoQuestion
-            legend="Would you like to receive a summary of the overall study findings if a participant update is issued?"
+            legend={isProlific
+              ? 'Would you like to receive a summary of the overall study findings through Prolific if a participant update is issued?'
+              : 'Would you like to receive a summary of the overall study findings if a participant update is issued?'}
             name={`${idBase}-results-contact`}
             value={resultsContact}
             onChange={setResultsContact}
           />
 
           <YesNoQuestion
-            legend={`May the research team contact you about a related follow-up or future study before ${RETENTION_DEADLINE}?`}
+            legend={`May the research team contact you${isProlific ? ' through Prolific' : ''} about a related follow-up or future study before ${RETENTION_DEADLINE}?`}
             name={`${idBase}-future-contact`}
             value={futureContact}
             onChange={setFutureContact}

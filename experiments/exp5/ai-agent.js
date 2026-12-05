@@ -109,76 +109,6 @@ async function runAISession() {
   // Wait for page to load
   await new Promise(resolve => setTimeout(resolve, 3000));
 
-  // Handle prime screen (research background)
-  try {
-    console.log('📚 Checking for prime screen (research background)...');
-
-    // Wait a bit for page to fully load
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    // Check if we're on the prime screen
-    const isPrimeScreen = await page.evaluate(() => {
-      return document.body.innerText.includes('Research Background') ||
-             document.body.innerText.includes('PK Research');
-    });
-
-    if (isPrimeScreen) {
-      console.log('📖 Prime screen detected - reading research background...');
-
-      // Read the prime screen content
-      const primeContent = await page.evaluate(() => {
-        return document.body.innerText;
-      });
-
-      // Send prime content to AI
-      const primePrompt = `You are about to participate in a consciousness research experiment. Read this research background carefully:
-
-${primeContent}
-
-Acknowledge that you've read and understand the research context.`;
-
-      console.log('🤖 Sending research background to GPT-4o-mini...');
-
-      const primeResponse = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        max_tokens: 150,
-        messages: [{ role: 'user', content: primePrompt }]
-      });
-
-      conversationHistory.push({ role: 'user', content: primePrompt });
-      conversationHistory.push({ role: 'assistant', content: primeResponse.choices[0].message.content });
-
-      // Trim history to last N messages
-      if (conversationHistory.length > MAX_HISTORY_LENGTH) {
-        conversationHistory.splice(0, conversationHistory.length - MAX_HISTORY_LENGTH);
-      }
-
-      console.log('🤖 AI acknowledges research background:', primeResponse.choices[0].message.content);
-
-      // Click Continue button
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      const clicked = await page.evaluate(() => {
-        const buttons = Array.from(document.querySelectorAll('button'));
-        const continueBtn = buttons.find(btn => btn.textContent.includes('Continue'));
-        if (continueBtn) {
-          continueBtn.click();
-          return true;
-        }
-        return false;
-      });
-
-      if (clicked) {
-        console.log('✅ Clicked Continue on prime screen\n');
-        await new Promise(resolve => setTimeout(resolve, 2000));
-      }
-    } else {
-      console.log('⚠️ No prime screen found, might already be past it');
-    }
-  } catch (e) {
-    console.log('⚠️ Error handling prime screen:', e.message);
-  }
-
   // Wait for onboarding screen to load
   await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -268,7 +198,7 @@ Respond with a brief acknowledgment that you understand the critical moment is w
 
     // Read target from the rest screen
     const targetFromScreen = await page.evaluate(() => {
-      const bodyText = document.body.innerText;
+      const bodyText = document.body.innerText.toUpperCase(); // app renders "Your Target:"
 
       // Look for target color on rest screen
       if (bodyText.includes('🟦') && bodyText.includes('BLUE') && bodyText.includes('YOUR TARGET')) {
@@ -322,6 +252,7 @@ Respond with a brief acknowledgment that you understand the critical moment is w
   const PULSING_TIMEOUT_MS = 5000; // 5 seconds max for pulsing screen (fetch should be ~1-2s)
 
   let donePhaseHandled = false; // Prevent double-handling the post-session questionnaire
+  let surveyAttempts = 0; // failed submit attempts for the current questionnaire
   let lastActivityTime = Date.now(); // Track time of last meaningful activity
   let lastLoggedIdleWarning = 0; // Prevent spam of idle warnings
 
@@ -551,9 +482,9 @@ Please answer these post-session questions based on your experience during this 
 {
   "subjectiveSuccess": <integer 0-10, how connected/resonant you felt with the target>,
   "focusLevel": <integer 0-10, how focused you were>,
-  "focusStyle": <one of: "active_push", "passive_allow", "meditative", "flow_autopilot">,
+  "focusStyle": <one of: "active_push", "passive_allow", "meditative", "flow_autopilot", "prefer_not_to_answer">,
   "auditoryEnvironment": "silence",
-  "colorAffinity": <one of: "blue", "orange", "no" — did you feel a pull toward one color?>,
+  "focusTarget": <during this session, where was your primary focus? one of: "target_color" (primarily on my target color), "high_score" (primarily on achieving a high score), "both" (equally on both), "neither" (didn't focus strongly on either), "prefer_not_to_answer">,
   "finalThoughts": <string, optional — any notable sensations or observations, empty string if none>
 }`;
 
@@ -562,7 +493,7 @@ Please answer these post-session questions based on your experience during this 
           focusLevel: 5,
           focusStyle: 'meditative',
           auditoryEnvironment: 'silence',
-          colorAffinity: 'no',
+          focusTarget: 'prefer_not_to_answer',
           finalThoughts: '',
         };
 
@@ -589,31 +520,38 @@ Please answer these post-session questions based on your experience during this 
         console.log('📝 Filling post-survey form:', answers);
         await new Promise(resolve => setTimeout(resolve, 800));
 
-        // Fill sliders using React's native input setter (triggers onChange → setTouched)
-        await page.evaluate((ss, fl) => {
+        // Fill sliders using React's native input setter (triggers onChange → setTouched).
+        // The form only counts a slider once its value CHANGES, and sliders start at 5, so
+        // move to a different value first, then to the answer.
+        const setSlider = (id, value) => page.evaluate((id, value) => {
+          const el = document.getElementById(id);
+          if (!el) return;
           const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-          ['subjectiveSuccess', 'focusLevel'].forEach((id, i) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            setter.call(el, i === 0 ? ss : fl);
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          });
-        }, String(answers.subjectiveSuccess), String(answers.focusLevel));
+          setter.call(el, value);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, id, value);
+        for (const id of ['subjectiveSuccess', 'focusLevel']) {
+          const target = Number(answers[id]);
+          await setSlider(id, target === 0 ? '1' : '0');
+          await new Promise(resolve => setTimeout(resolve, 200));
+          await setSlider(id, String(target));
+          await new Promise(resolve => setTimeout(resolve, 200));
+        }
 
         await new Promise(resolve => setTimeout(resolve, 400));
 
         // Click radio buttons
-        await page.evaluate((focusStyle, auditoryEnv, colorAffinity) => {
+        await page.evaluate((focusStyle, auditoryEnv, focusTarget) => {
           [
             ['focusStyle', focusStyle],
             ['auditoryEnvironment', auditoryEnv],
-            ['colorAffinity', colorAffinity],
+            ['focusTarget', focusTarget],
           ].forEach(([name, val]) => {
             const radio = document.querySelector(`input[type="radio"][name="${name}"][value="${val}"]`);
             if (radio) radio.click();
           });
-        }, answers.focusStyle, answers.auditoryEnvironment, answers.colorAffinity);
+        }, answers.focusStyle, answers.auditoryEnvironment, answers.focusTarget);
 
         await new Promise(resolve => setTimeout(resolve, 400));
 
@@ -638,41 +576,26 @@ Please answer these post-session questions based on your experience during this 
           return false;
         });
 
-        if (submitted) {
-          console.log('✅ Submitted post-session questionnaire\n');
-          lastActivityTime = Date.now();
-        } else {
-          console.warn('⚠️ Could not find submit button on done phase — will retry next poll');
-          donePhaseHandled = false; // allow retry
-        }
-      }
-
-      // Check for prime screen (new session starting)
-      // NOTE: do NOT match '🤖 AI Agent Mode' here — that text appears on the onboarding screen too
-      const isPrimeScreen = await page.evaluate(() => {
-        const bodyText = document.body.innerText;
-        return bodyText.includes('Research Background') ||
-               bodyText.includes('PK Research');
-      });
-
-      if (isPrimeScreen) {
-        console.log('📚 Prime screen detected in monitor loop - clicking Continue...');
-
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        const clicked = await page.evaluate(() => {
-          const buttons = Array.from(document.querySelectorAll('button'));
-          const continueBtn = buttons.find(btn => btn.textContent.includes('Continue'));
-          if (continueBtn && !continueBtn.disabled) {
-            continueBtn.click();
-            return true;
-          }
-          return false;
+        // A click is not a submit: validation can block it. Confirm the form actually went away.
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const blocked = await page.evaluate(() => {
+          if (!document.getElementById('subjectiveSuccess')) return null; // form gone
+          return Array.from(document.querySelectorAll('[aria-invalid="true"]'))
+            .map(el => el.name || el.id);
         });
 
-        if (clicked) {
-          console.log('✅ Clicked Continue on prime screen\n');
-          await new Promise(resolve => setTimeout(resolve, 2000));
+        if (submitted && blocked === null) {
+          console.log('✅ Submitted post-session questionnaire\n');
+          surveyAttempts = 0;
+          lastActivityTime = Date.now();
+        } else if (++surveyAttempts < 3) {
+          console.warn(`⚠️ Post-survey not accepted (attempt ${surveyAttempts}); invalid: ${JSON.stringify(blocked)} — will retry`);
+          donePhaseHandled = false; // allow retry
+        } else {
+          console.error(`❌ Post-survey failed ${surveyAttempts} times; invalid: ${JSON.stringify(blocked)} — aborting`);
+          clearInterval(monitorInterval);
+          await browser.close();
+          process.exit(1);
         }
       }
 
@@ -683,7 +606,7 @@ Please answer these post-session questions based on your experience during this 
         return (bodyText.includes('Instructions') || bodyText.includes('Your task') ||
                 bodyText.includes('Critical moment') || bodyText.includes('critical moment') ||
                 bodyText.includes('What to Expect')) &&
-               hasButton && !bodyText.includes('YOUR TARGET');
+               hasButton && !bodyText.toUpperCase().includes('YOUR TARGET');
       });
 
       if (isOnboardingScreen) {

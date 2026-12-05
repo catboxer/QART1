@@ -1,6 +1,5 @@
 // App-level settings (used by App.js for the QA hash)
 export const config = {
-  CONSENT_VERSION: 'v1-2025-10-12',
   QA_SECRET: 'WHAT_THE_QUARK_EXP_4',
   APP_VERSION: 'exp5.1',
 

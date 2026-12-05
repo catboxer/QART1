@@ -9,6 +9,8 @@ import React from 'react';
  * participant asks to finish early, or two weeks after the study closes).
  * Requesting payment early ends participation (per the Study 2 consent
  * text); that rule is NOT enforced in code yet.
+ * Only reached by participants paid through a personal payment link: Prolific
+ * participants and volunteers are sent straight to the summary (see MainApp).
  * This screen is pure UI: `onFinishAndRequestPayment` and `onReturnLater`
  * are the only hooks into whatever payout logic exists.
  */
@@ -18,35 +20,9 @@ export default function PaymentCompletionPage({
   amountPerSession = 5,
   onReturnLater,
   onFinishAndRequestPayment,
-  isProlific = false,
 }) {
   const amountEarned = sessionsCompleted * amountPerSession;
   const isLastSession = sessionsCompleted >= totalSessions;
-
-  // Prolific-recruited participants are paid by Prolific after each session,
-  // so there is no balance, payout request, or early-exit choice to show.
-  if (isProlific) {
-    return (
-      <div className="App" style={{ textAlign: 'center', maxWidth: 560 }}>
-        <h1 style={{ marginTop: 0 }}>Session completed</h1>
-        <div className="question-block">
-          <div style={{ fontSize: 17 }}>
-            Sessions completed: {sessionsCompleted} of {totalSessions}
-          </div>
-        </div>
-        <p style={{ fontSize: 15, lineHeight: 1.6 }}>
-          Thank you. Payment for this session is handled through Prolific.
-        </p>
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={() => onReturnLater?.()}
-        >
-          Continue
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="App" style={{ textAlign: 'center', maxWidth: 560 }}>

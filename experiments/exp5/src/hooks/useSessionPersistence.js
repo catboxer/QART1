@@ -283,7 +283,7 @@ export function useSessionPersistence({
         // Only written when this session's consent gave an answer (returning
         // participants skip consent, so their earlier answer must not be overwritten).
         emailOptIn:
-          emailPlaintext && typeof emailOptInRef?.current === 'boolean'
+          (emailPlaintext || prolificId) && typeof emailOptInRef?.current === 'boolean'
             ? emailOptInRef.current
             : undefined,
         isNewProfile: !participantProfile,
@@ -299,7 +299,7 @@ export function useSessionPersistence({
           prolificId,
           tremendousToken: recruitment?.tremendousToken,
           emailOptIn:
-            emailPlaintext && typeof emailOptInRef?.current === 'boolean'
+            (emailPlaintext || prolificId) && typeof emailOptInRef?.current === 'boolean'
               ? emailOptInRef.current
               : undefined,
         }).catch((err) => console.error('Email lookup save failed:', err));

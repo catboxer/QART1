@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { normalizeUserId } from '../lib/userId.js';
-import { FRIENDLY_TITLE } from './ConsentInfoPage.jsx';
+import { CONTACT_EMAIL, FRIENDLY_TITLE } from './ConsentInfoPage.jsx';
 
 /**
  * Shows a volunteer their new user ID once, and asks them to type it back so we know they have
@@ -19,8 +19,9 @@ export default function UserIdScreen({ userId, onConfirmed }) {
       </p>
 
       <p style={{ fontSize: 16, lineHeight: 1.6 }}>
-        Please write this down or save it somewhere safe. You will need it to
-        continue with your next session.
+        Please write this down or save it somewhere safe. You must enter
+        this ID each time you come back, or your sessions will not be linked
+        together.
       </p>
 
       <div
@@ -45,9 +46,15 @@ export default function UserIdScreen({ userId, onConfirmed }) {
         session will count as a new start.
       </p>
 
+      <p style={{ fontSize: 14, lineHeight: 1.6, textAlign: 'left' }}>
+        If you have questions or problems with your ID, please contact the
+        research team at{' '}
+        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+      </p>
+
       <div style={{ textAlign: 'left', marginTop: '1rem' }}>
         <label htmlFor="user-id-confirm" style={{ fontWeight: 600 }}>
-          Type your user ID below to confirm you have saved it
+          Type your ID again to confirm you copied it correctly
         </label>
         <input
           id="user-id-confirm"
@@ -69,7 +76,7 @@ export default function UserIdScreen({ userId, onConfirmed }) {
         onClick={() => matches && onConfirmed?.()}
         style={{ marginTop: '1.25rem' }}
       >
-        I've saved my ID — continue
+        I've written down my ID — Continue
       </button>
     </div>
   );

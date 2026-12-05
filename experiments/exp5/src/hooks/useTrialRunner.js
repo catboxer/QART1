@@ -16,7 +16,7 @@ import {
 
 /**
  * Owns all trial-execution concerns: refs, processTrials (INTERNAL),
- * persistMinute (INTERNAL), endMinute, fetching effect, audit effect,
+ * persistMinute (INTERNAL), fetching effect, audit effect,
  * and the block-persistence effect.
  *
  * Trial state (blockIdx, totals, etc.) lives in MainApp to avoid a circular
@@ -29,10 +29,10 @@ import {
  *   C,
  *   phase, target, setTarget,
  *   isAutoMode, isAIMode,
- *   goToScore, goToRest, goToResults,
+ *   goToScore, goToResults,
  *   runRef,
  *   blockIdx, setblockIdx,
- *   setIsRunning, setLastBlock,
+ *   setLastBlock,
  *   setTotals, setTotalGhostHits,
  *   setDeltaHurstHistory, setHurstSubjectHistory,
  *   setHurstDemonHistory, setSubjectBitsHistory, setDemonBitsHistory,
@@ -44,10 +44,10 @@ export function useTrialRunner({
   C,
   phase, target, setTarget,
   isAutoMode, isAIMode,
-  goToScore, goToRest, goToResults,
+  goToScore, goToResults,
   runRef,
   blockIdx, setblockIdx,
-  setIsRunning, setLastBlock,
+  setLastBlock,
   setTotals, setTotalGhostHits,
   setDeltaHurstHistory, setHurstSubjectHistory,
   setHurstDemonHistory, setSubjectBitsHistory, setDemonBitsHistory,
@@ -57,7 +57,6 @@ export function useTrialRunner({
   // ── Block-data refs ──────────────────────────────────────────────────────────
   const bitsRef      = useRef([]);
   const demonBitsRef = useRef([]);
-  const alignedRef   = useRef([]);
   const hitsRef      = useRef(0);
   const demonHitsRef = useRef(0);
   const blockAuthRef = useRef(null);
@@ -66,10 +65,6 @@ export function useTrialRunner({
   // Written once per block in the fetching effect BEFORE processTrials increments blockIdx.
   // Never re-derived from blockIdx or history lengths.
   const blockIdxToPersistRef = useRef(-1);
-
-  // Misc
-  const minuteInvalidRef = useRef(false);
-  const endMinuteRef     = useRef(() => {});
 
   // ── processTrials — INTERNAL, not in public API ──────────────────────────────
   const processTrials = useCallback(
@@ -81,7 +76,6 @@ export function useTrialRunner({
       // Reset per-block refs
       bitsRef.current      = [];
       demonBitsRef.current = [];
-      alignedRef.current   = [];
       hitsRef.current      = 0;
       demonHitsRef.current = 0;
 
@@ -93,7 +87,6 @@ export function useTrialRunner({
 
       bitsRef.current      = parsedSubjectBits;
       demonBitsRef.current = parsedDemonBits;
-      alignedRef.current   = parsedSubjectBits.map((b) => (b === targetBit ? 1 : 0));
       hitsRef.current      = k;
       demonHitsRef.current = kd;
 
@@ -229,21 +222,6 @@ export function useTrialRunner({
       },
     );
   }, [runRef, target]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── endMinute ───────────────────────────────────────────────────────────────
-  const endMinute = useCallback(async () => {
-    setIsRunning(false);
-    await persistMinute();
-    if (minuteInvalidRef.current) {
-      goToRest();
-      return;
-    }
-    goToRest();
-  }, [persistMinute, goToRest, setIsRunning]);
-
-  useEffect(() => {
-    endMinuteRef.current = endMinute;
-  }, [endMinute]);
 
   // ── Fetching effect ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -435,11 +413,8 @@ export function useTrialRunner({
       auditAuthRef,
       bitsRef,
       demonBitsRef,
-      alignedRef,
       hitsRef,
       demonHitsRef,
     },
-    endMinuteRef,
-    minuteInvalidRef,
   };
 }

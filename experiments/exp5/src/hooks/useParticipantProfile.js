@@ -4,9 +4,7 @@ import {
   getParticipantProfile,
   createProfileAlias,
   getUidSessionCount,
-  listCompletedSessionsForUid,
 } from '../lib/database.js';
-import { buildParticipantHistory } from '../lib/sessionHistory.js';
 import { normalizeUserId } from '../lib/userId.js';
 
 // ── identifier → truncated SHA-256 hex ───────────────────────────────────────
@@ -120,40 +118,14 @@ export function useParticipantProfile({ C }) {
     setUsableSessionCount(usableCount);
   }, []);
 
-  // ── loadAutoParticipant — called once at mount for auto/AI modes ─────────────
-  // Uses uid as participantHash; queries by participant_id (not participant_hash,
-  // since existing auto/AI session docs have participant_hash: null).
-  const loadAutoParticipant = useCallback(async () => {
-    if (!uid) return { usableCount: 0 };
-    setParticipantHash(uid);
-    try {
-      const sessionDocs = await listCompletedSessionsForUid(uid);
-      const {
-        sessionCount: sc,
-        usableSessionCount: usc,
-        pastH_s: h_s,
-        pastH_d: h_d,
-        pastBits: bits,
-        pastDemonBits: dBits,
-        pastSubjectHits: sHits,
-        pastDemonHits: dHits,
-        pastDemonTrials: dTrials,
-      } = buildParticipantHistory(sessionDocs, C, { includeAllTypes: true });
-      setPastH_s(h_s);
-      setPastH_d(h_d);
-      setPastBits(bits);
-      setPastDemonBits(dBits);
-      setPastSubjectHits(sHits);
-      setPastDemonHits(dHits);
-      setPastDemonTrials(dTrials);
-      setSessionCount(sc);
-      setUsableSessionCount(usc);
-      return { usableCount: usc };
-    } catch (err) {
-      console.error('Auto participant history load failed (non-blocking):', err);
-      return { usableCount: 0 };
-    }
-  }, [C, uid]);
+  // ── initAutoParticipant — called once at mount for auto/AI modes ─────────────
+  // These modes use the anonymous uid as participantHash and, like a first-time
+  // participant, start with no history. Counts then carry forward in memory
+  // between sessions (setCumulativeHistory). Past sessions are not queried: the
+  // session collection is not publicly listable.
+  const initAutoParticipant = useCallback(() => {
+    if (uid) setParticipantHash(uid);
+  }, [uid]);
 
   // ── loadParticipant — called from ConsentGate.onAgree ───────────────────────
   // Returns { skipPreQ, usableCount } so the caller can navigate (and gate on max sessions).
@@ -291,7 +263,7 @@ export function useParticipantProfile({ C }) {
     loadParticipant,
     loadParticipantByKey,
     peekParticipant,
-    loadAutoParticipant,
+    initAutoParticipant,
     setCumulativeHistory,
   };
 }

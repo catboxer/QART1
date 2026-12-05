@@ -24,15 +24,6 @@ export function normalCdf(x) {
   return 0.5 * (1 + erfApprox(x / Math.SQRT2));
 }
 
-// Pooled two-proportion z (kept for compatibility)
-export function twoPropZ(p1, n1, p2, n2) {
-  const n1s = Math.max(1, n1 | 0),
-    n2s = Math.max(1, n2 | 0);
-  const p = (p1 * n1s + p2 * n2s) / (n1s + n2s);
-  const se = Math.sqrt(p * (1 - p) * (1 / n1s + 1 / n2s)) || 1;
-  return (p1 - p2) / se;
-}
-
 // Binary Shannon entropy (in bits per symbol, 0..1)
 export function shannonEntropy(bits) {
   const n = bits.length;

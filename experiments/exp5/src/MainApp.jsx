@@ -17,6 +17,11 @@ import { QuestionsForm } from './Forms.jsx';
 import ConsentInfoPage, {
   FRIENDLY_TITLE,
   consentVersionFor,
+  CONTACT_EMAIL,
+  PI_NAME,
+  ETHICS_REFERENCE,
+  RETENTION_DEADLINE,
+  LMU_DPO_PHONE,
 } from './ui/ConsentInfoPage.jsx';
 import ReturningParticipantGate from './ui/ReturningParticipantGate.jsx';
 import WelcomeBackPage from './ui/WelcomeBackPage.jsx';
@@ -102,7 +107,7 @@ export default function MainApp() {
     loadParticipant,
     loadParticipantByKey,
     peekParticipant,
-    loadAutoParticipant,
+    initAutoParticipant,
     setCumulativeHistory,
   } = useParticipantProfile({ C });
 
@@ -144,22 +149,16 @@ export default function MainApp() {
   // Trials per block (from config)
   const trialsPerBlock = C.TRIALS_PER_BLOCK;
 
-  // Load participant history for auto/AI modes once uid is available.
+  // Set up the auto/AI-mode participant once uid is available.
   // Uses uid as participantHash so each fresh incognito/Puppeteer batch is isolated.
-  const autoParticipantLoadedRef = useRef(false);
+  const autoParticipantReadyRef = useRef(false);
   useEffect(() => {
     if (!isAutoMode && !isAIMode) return;
     if (profileLoading || !uid) return;
-    if (autoParticipantLoadedRef.current) return;
-    autoParticipantLoadedRef.current = true;
-    loadAutoParticipant();
-  }, [
-    isAutoMode,
-    isAIMode,
-    profileLoading,
-    uid,
-    loadAutoParticipant,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (autoParticipantReadyRef.current) return;
+    autoParticipantReadyRef.current = true;
+    initAutoParticipant();
+  }, [isAutoMode, isAIMode, profileLoading, uid, initAutoParticipant]);
 
   const fetchTriggeredAtRef = useRef(null); // Capture when fetching was triggered (button press or auto-timer)
   const qrngProviderRef = useRef(null); // Track QRNG provider across blocks ('mixed' if it changes)
@@ -263,7 +262,6 @@ export default function MainApp() {
     return () => clearTimeout(t);
   }, [entryStep]);
   const [blockIdx, setblockIdx] = useState(-1);
-  const [isRunning, setIsRunning] = useState(false);
   const [lastBlock, setLastBlock] = useState(null);
   const [totals, setTotals] = useState({ k: 0, n: 0 });
   const [totalGhostHits, setTotalGhostHits] = useState(0);
@@ -320,7 +318,7 @@ export default function MainApp() {
   });
 
   // ---- trial runner: refs, processTrials (internal), persistMinute (internal),
-  //      endMinute, fetching effect, audit effect, block-persistence effect
+  //      fetching effect, audit effect, block-persistence effect
   const { refs: trialRunnerRefs } = useTrialRunner({
     C,
     phase,
@@ -329,12 +327,10 @@ export default function MainApp() {
     isAutoMode,
     isAIMode,
     goToScore,
-    goToRest,
     goToResults,
     runRef,
     blockIdx,
     setblockIdx,
-    setIsRunning,
     setLastBlock,
     setTotals,
     setTotalGhostHits,
@@ -356,11 +352,9 @@ export default function MainApp() {
     if (!isAutoMode && !isAIMode) return;
 
     // Auto-mode: skip all screens
-    // AI-mode: skip consent/pre_questions/info, but SHOW prime (research background)
+    // AI-mode: skip consent/pre-questions
     if (
       phase === 'consent' ||
-      phase === 'pre_questions' ||
-      phase === 'prime' ||
       phase === 'preQ'
     ) {
       goToOnboarding();
@@ -441,7 +435,6 @@ export default function MainApp() {
         setTotals({ k: 0, n: 0 });
         setTotalGhostHits(0);
         setLastBlock(null);
-        setIsRunning(false);
         setDeltaHurstHistory([]);
         setHurstSubjectHistory([]);
         setHurstDemonHistory([]);
@@ -477,7 +470,7 @@ export default function MainApp() {
     saveSessionAggregates,
   ]);
 
-  // Note: processTrials, persistMinute, endMinute, fetching effect, audit effect,
+  // Note: processTrials, persistMinute, fetching effect, audit effect,
   // and block-persistence effect are owned by useTrialRunner above.
 
   // Note: Exit functionality removed - sessions complete automatically or handle early exits in useEffect
@@ -523,9 +516,11 @@ export default function MainApp() {
     // Reset completion state so it's recomputed fresh for this session
     resetCompletionFlag();
     // Results-contact permission (also used when a session completes). Only set when a consent
-    // page gave an answer this visit. Without an email there is nothing to contact: false.
+    // page gave an answer this visit. Without an email or Prolific ID there is nothing to
+    // contact them through: false.
     if (contact) {
-      emailOptInRef.current = contact.email ? contact.resultsContact : false;
+      emailOptInRef.current =
+        contact.email || contact.prolificId ? contact.resultsContact : false;
     }
     const loaded = await load();
     let { skipPreQ, usableCount } = loaded;
@@ -570,7 +565,7 @@ export default function MainApp() {
     }
     // Contact preferences, saved with the private linkage record each time a consent page is
     // answered. The latest answer is current; every answer is kept in contact_history.
-    if (contact?.email && loadedHash) {
+    if ((contact?.email || contact?.prolificId) && loadedHash) {
       saveContactPreferences(loadedHash, {
         resultsContact: contact.resultsContact,
         futureContact: contact.futureContact,
@@ -670,6 +665,7 @@ export default function MainApp() {
       return (
         <WelcomeBackPage
           busy={entryBusy}
+          source={recruitment.source}
           onContinue={async () => {
             setEntryBusy(true);
             try {
@@ -738,7 +734,7 @@ export default function MainApp() {
             }
             return startEntry({
               load: () => loadParticipant(email, consentProlificId),
-              contact: { email, resultsContact, futureContact },
+              contact: { email, prolificId: consentProlificId, resultsContact, futureContact },
               consentVersion,
             });
           }}
@@ -830,7 +826,7 @@ export default function MainApp() {
     if (isAutoMode) {
       // Auto-start when runRef is ready OR when target is assigned (for subsequent sessions).
       // uid guard prevents racing with useParticipantProfile's sign-in effect.
-      if ((canContinue || target) && !isRunning && uid) {
+      if ((canContinue || target) && uid) {
         ensureRunDoc().then(() => {
           setblockIdx(0); // Initialize to 0 for first block
           goToRest();
@@ -911,7 +907,7 @@ export default function MainApp() {
 
     // AI mode — auto-initialize runRef to enable Continue button (but still require AI to click it)
     // Mirrors exp4's proven approach: render-body call is belt-and-suspenders alongside the useEffect.
-    if (isAIMode && !canContinue && !isRunning && target && uid) {
+    if (isAIMode && !canContinue && target && uid) {
       ensureRunDoc().catch((err) =>
         console.error(
           '❌ AI-MODE: Failed to initialize runRef:',
@@ -992,7 +988,7 @@ export default function MainApp() {
         <div style={{ textAlign: 'center', marginTop: 40 }}>
           <button
             onClick={() => {
-              if (canContinue && !isRunning) {
+              if (canContinue) {
                 setblockIdx(0);
                 goToRest();
               }
@@ -1494,7 +1490,6 @@ export default function MainApp() {
           sessionsCompleted={sessionCount}
           totalSessions={C.TARGET_SESSIONS}
           amountPerSession={5}
-          isProlific={getRecruitment().source === 'prolific'}
           onReturnLater={() => goToSummary()}
           onFinishAndRequestPayment={async () => {
             await recordPaymentRequest({
@@ -1757,6 +1752,141 @@ export default function MainApp() {
       C.PROLIFIC_COMPLETION_CODE_DEFAULT,
     );
 
+    // After the last session (or "Request payment now"): the fuller end-of-study screen.
+    const isFinal = paymentRequested || sessionCount >= C.TARGET_SESSIONS;
+    const isPaidLink = !isProlificSummary && recruitment.source !== 'volunteer';
+    const optedIn =
+      typeof emailOptInRef.current === 'boolean'
+        ? emailOptInRef.current
+        : !!participantProfile?.email_opt_in;
+    const volunteerNoContact =
+      recruitment.source === 'volunteer' && !emailPlaintext;
+    const boxStyle = {
+      textAlign: 'left',
+      marginBottom: 24,
+      padding: '20px',
+      background: '#f8f9fa',
+      borderRadius: 8,
+    };
+
+    if (isFinal) {
+      return (
+        <div
+          className="App"
+          style={{ textAlign: 'center', maxWidth: 600, margin: '0 auto', padding: 24 }}
+        >
+          <h1>Thank you — your participation is complete</h1>
+
+          {isProlificSummary && (
+            <div style={{ marginBottom: 24 }}>
+              <p style={{ fontSize: 17, lineHeight: 1.6 }}>
+                Please click the button below to return to Prolific, so
+                that your session is recorded and you can be paid.
+              </p>
+              <a
+                href={completionUrl}
+                className="primary-btn"
+                style={{
+                  display: 'inline-block',
+                  textDecoration: 'none',
+                  fontSize: '1.15rem',
+                  padding: '0.9rem 1.6rem',
+                }}
+              >
+                Return to Prolific
+              </a>
+            </div>
+          )}
+
+          <div style={boxStyle}>
+            <h4 style={{ marginTop: 0 }}>About this study</h4>
+            <p>
+              This study examined whether statistical characteristics of
+              quantum random-number-generator output differ under
+              specified observer-task conditions, and whether individual
+              characteristics, experiences, and task strategies are
+              associated with the recorded outcomes.
+            </p>
+            <p>
+              The percentage shown during your sessions was experimental
+              feedback, not an assessment of psychic, anomalous,
+              psychological, or diagnostic ability. Scores above and
+              below 50% were equally useful to the research.
+            </p>
+            <p>
+              Each retrieval generated two paired data streams from the
+              same QRNG call. The percentage shown to you was calculated
+              from one stream; the second stream was not displayed and is
+              used as a within-call comparison.
+            </p>
+            <p style={{ marginBottom: 0 }}>
+              Interested in the background?{' '}
+              <a
+                href="https://doi.org/10.5281/zenodo.22552502"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Read about the methodology behind Study 2.
+              </a>
+            </p>
+          </div>
+
+          {isPaidLink && (
+            <div style={boxStyle}>
+              <h4 style={{ marginTop: 0 }}>Payment</h4>
+              <p style={{ fontSize: 20, fontWeight: 700 }}>
+                Total compensation earned: €{sessionCount * 5}
+              </p>
+              <p style={{ marginBottom: 0 }}>
+                {paymentRequested
+                  ? 'Your payment request has been received. '
+                  : ''}
+                Eligible payments are normally processed within 7–14 days.
+              </p>
+            </div>
+          )}
+
+          <div style={boxStyle}>
+            <h4 style={{ marginTop: 0 }}>Study findings</h4>
+            <p style={{ marginBottom: 0 }}>
+              {volunteerNoContact
+                ? 'You are taking part with a user ID, so we have no way to contact you. If you would like to be informed about the findings later, you can email the research team using the contact information below.'
+                : optedIn
+                  ? isProlificSummary
+                    ? 'Since you opted in to results contact, we will message you a summary of the overall study findings through Prolific if a participant update is issued.'
+                    : 'Since you opted in to results contact, we will email a summary of the overall study findings to the address you provided if a participant update is issued.'
+                  : "You did not opt in to receive a summary of the overall findings. If you'd like to be informed later, you can email the research team using the contact information below."}
+            </p>
+          </div>
+
+          <div style={boxStyle}>
+            <h4 style={{ marginTop: 0 }}>
+              Questions, withdrawal, or data deletion
+            </h4>
+            <p>
+              For any questions about this research, to withdraw, or to
+              request deletion of your data, contact the research team at{' '}
+              <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. For
+              questions about data protection, contact LMU's data
+              protection officer by phone at {LMU_DPO_PHONE}.
+            </p>
+            <p>
+              You may request deletion of your linked research records
+              while the research team can still connect your participant
+              code to your contact record. The linkage record will be
+              deleted no later than {RETENTION_DEADLINE}; after
+              anonymization, individual deletion will no longer be
+              possible.
+            </p>
+            <p style={{ marginBottom: 0 }}>
+              Principal Investigator: {PI_NAME}, Ludwig-Maximilians-Universität
+              München. Ethics committee reference: {ETHICS_REFERENCE}.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         className="App"
@@ -1835,13 +1965,14 @@ export default function MainApp() {
           <ul style={{ textAlign: 'left', marginTop: 0 }}>
             {sessionsRemain && !isProlificSummary && (
               <li>
-                When you are ready for your next session, use the same
-                link you used today.
+                {recruitment.source === 'volunteer'
+                  ? 'When you are ready for your next session, use the same link you used today, and enter your user ID or email address when asked. If you do not, your sessions will not be linked together.'
+                  : 'When you are ready for your next session, use the same link you used today.'}
               </li>
             )}
             <li>
               <a
-                href="https://zenodo.org/records/18714884"
+                href="https://doi.org/10.5281/zenodo.22552502"
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{

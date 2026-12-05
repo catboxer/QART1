@@ -43,12 +43,6 @@ export function BlockScoreboard({
   );
 }
 
-function fmtP(p) {
-  if (p == null) return '—';
-  if (p < 0.001) return '<0.001';
-  return Number.isFinite(p) ? p.toFixed(3) : '—';
-}
-
 function MiniGauge({ value = 0.5, label = 'Score', width = 220, muted = false }) {
   const r = Math.round((width * 0.72) / 2);
   const cx = width / 2;
@@ -83,55 +77,5 @@ function MiniGauge({ value = 0.5, label = 'Score', width = 220, muted = false })
         {label}
       </text>
     </svg>
-  );
-}
-
-/**
- * SessionSummary
- * Final screen: show grand totals and an optional breakdown table.
- */
-export function SessionSummary({ totals = { k: 0, n: 0 }, blocks = [] }) {
-  const pct = totals && totals.n ? Math.round((100 * totals.k) / totals.n) : 50;
-  const th = { textAlign: 'left', borderBottom: '1px solid #eee', padding: '6px 8px', fontWeight: 600 };
-  const td = { borderBottom: '1px solid #f3f3f3', padding: '6px 8px' };
-
-  return (
-    <div style={{ padding: 24, maxWidth: 860, margin: '0 auto', textAlign: 'center' }}>
-      <h2>Session Results</h2>
-      <div style={{ fontSize: 18, marginBottom: 8 }}>
-        Total: <b>{totals.k}/{totals.n}</b> → {pct}%
-      </div>
-
-      <div style={{ overflowX: 'auto', marginTop: 12 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={th}>Block</th>
-              <th style={th}>Kind</th>
-              <th style={th}>Hits / N</th>
-              <th style={th}>z</th>
-              <th style={th}>p</th>
-              <th style={th}>Ghost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {blocks.map((b, i) => (
-              <tr key={i}>
-                <td style={td}>{i + 1}</td>
-                <td style={td}>{b.kind}</td>
-                <td style={td}>
-                  {b.k}/{b.n} ({b.n ? Math.round((100 * b.k) / b.n) : 0}%)
-                </td>
-                <td style={td}>{b.z?.toFixed?.(2)}</td>
-                <td style={td}>{fmtP(b.pTwo)}</td>
-                <td style={td}>
-                  {b.kg}/{b.ng} ({b.ng ? Math.round((100 * b.kg) / b.ng) : 0}%)
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }

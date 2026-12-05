@@ -4,8 +4,10 @@ import { markPaymentRequested } from './database.js';
  * "Request payment now": records the request on the participant's profile
  * (the real record) and sends a Netlify Forms submission so the study team
  * gets an email alert. Neither step may block the participant: failures are
- * logged and swallowed. The alert carries the payment code from the
- * participant's link, never their email address.
+ * logged and swallowed. The alert carries only the payment code from the
+ * participant's link and the number of sessions completed: never their email
+ * address or participant key. The team finds the email by looking up the code
+ * (`tremendous_token`) in the private linkage collection.
  *
  * The Netlify form only exists on the deployed site (not under `netlify dev`).
  */
@@ -24,7 +26,6 @@ export async function recordPaymentRequest({
     'form-name': 'payment-request',
     'bot-field': '',
     tremendous_code: tremendousCode || '(no code)',
-    participant_key: participantHash || '',
     sessions_completed: String(sessionsCompleted ?? ''),
   });
   tasks.push(

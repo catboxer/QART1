@@ -68,7 +68,7 @@ Participants may give an email at consent. The document ID of their profile is `
 - Plaintext email is stored **only** in `experiment5_email_lookup`, kept separate from research data and never released with it.
 - `experiment5_participants` holds scalars only: `session_count`, `last_session_date`, `pre_q_completed`, `participant_type`, `email_opt_in`, timestamps.
 - Without an email, sessions fall back to the Firebase anonymous uid, and the counter is kept in `participants/{uid}` (`exp5_sessions`, same device only).
-- For `#auto` and `#ai`, the anonymous uid is used as the participant hash directly. Each fresh incognito window or Puppeteer run gets a new uid and is therefore an isolated batch.
+- For `#auto` and `#ai`, the anonymous uid is used as the participant hash directly. Each fresh incognito window or Puppeteer run gets a new uid and is therefore an isolated batch. Past sessions are not loaded: counts start at zero and carry forward in memory within the run.
 
 ---
 
@@ -99,9 +99,9 @@ History is scoped to the current session and cleared at the start of the next. W
 |---|---|---|
 | `subjectiveSuccess` | 0–10 slider | "How connected did you feel to the target?" |
 | `focusLevel` | 0–10 slider | "How focused were you?" |
-| `focusStyle` | radio | `active_push`, `passive_allow`, `meditative`, `flow_autopilot` |
+| `focusStyle` | radio | `active_push`, `passive_allow`, `meditative`, `flow_autopilot`, or `prefer_not_to_answer` |
 | `auditoryEnvironment` | radio | Always `silence` for automated sessions |
-| `colorAffinity` | radio | `blue`, `orange`, or `no` |
+| `focusTarget` | radio | `target_color`, `high_score`, `both`, `neither`, or `prefer_not_to_answer` |
 | `finalThoughts` | textarea | Optional |
 
 ---

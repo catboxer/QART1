@@ -41,7 +41,16 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
 
   return (
     <div className="App" style={{ textAlign: 'center', maxWidth: 520 }}>
-      <h1 style={{ marginTop: 0 }}>{FRIENDLY_TITLE}</h1>
+      {step === 'ask' ? (
+        <h1 style={{ marginTop: 0 }}>{FRIENDLY_TITLE}</h1>
+      ) : (
+        <>
+          <h1 style={{ marginTop: 0 }}>Welcome back</h1>
+          <p style={{ fontSize: 15, color: 'var(--muted)', marginTop: -8 }}>
+            {FRIENDLY_TITLE}
+          </p>
+        </>
+      )}
 
       {step === 'ask' && (
         <>
@@ -73,11 +82,17 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
 
       {step === 'email' && (
         <form onSubmit={submit} style={{ textAlign: 'left' }}>
+          <p style={{ fontSize: 15, lineHeight: 1.6, marginTop: 0 }}>
+            Enter your user ID or email address to verify your existing
+            consent and continue with your next session. You will not need
+            to go through the questionnaire again if you have already
+            completed it.
+          </p>
           <label
             htmlFor="returning-email"
             style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
           >
-            Please enter the email address or user ID you used before
+            Your user ID or email address
           </label>
           <input
             id="returning-email"
@@ -131,6 +146,28 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
               {busy ? 'Checking…' : 'Continue'}
             </button>
           </div>
+          <p
+            style={{
+              fontSize: 13.5,
+              color: 'var(--muted)',
+              textAlign: 'center',
+              marginTop: '1.25rem',
+            }}
+          >
+            Participation in this study remains voluntary. You may stop at
+            any time without penalty.
+          </p>
+          <p
+            style={{
+              fontSize: 13.5,
+              color: 'var(--muted)',
+              textAlign: 'center',
+              marginTop: 8,
+            }}
+          >
+            Questions or problems? Contact{' '}
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          </p>
         </form>
       )}
     </div>

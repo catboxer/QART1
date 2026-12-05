@@ -7,7 +7,6 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   inMemoryPersistence,
-  signInWithEmailAndPassword,
   signInAnonymously,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -58,16 +57,6 @@ export const persistenceReady = (async () => {
 })();
 
 // 5) Auth helpers
-export async function signInWithEmailPassword(email, password) {
-  await persistenceReady;
-  const cred = await signInWithEmailAndPassword(
-    authInstance,
-    email,
-    password
-  );
-  return cred.user;
-}
-
 // Ensure we have a user (anonymous) before Firestore ops where needed.
 // Module-level promise ensures concurrent callers (e.g. React 18 StrictMode double-invoke)
 // share a single signInAnonymously call rather than creating two anonymous users.
