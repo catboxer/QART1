@@ -30,7 +30,6 @@ export function usePhaseRouter() {
     goToResults:       () => setPhase('results'),
     goToSummary:       () => setPhase('summary'),
     goToDone:          () => setPhase('done'),
-    goToPayment:       () => setPhase('payment'),
     goToAutoComplete:  () => setPhase('auto_complete'),
     goToAIComplete:    () => setPhase('ai_complete'),
     goToMaxSessions:   () => setPhase('max_sessions'),

@@ -1,6 +1,6 @@
 // netlify/lib/guard.js
 // Shared protection for public Netlify functions that spend paid API quota
-// (random-number providers) or check payment codes.
+// (random-number providers).
 //
 //  - sameSite(event): the request must come from a page on this same site (or localhost).
 //    Browsers always send an Origin or Referer header; it must name the host the function

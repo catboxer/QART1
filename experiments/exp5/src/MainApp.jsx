@@ -1,6 +1,6 @@
 // src/MainApp.jsx
 import './App.css';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { pkConfig as C } from './config.js';
 import {
   markSessionCompleted,
@@ -16,7 +16,7 @@ import PagedQuestionnaire from './PagedQuestionnaire.jsx';
 import { QuestionsForm } from './Forms.jsx';
 import ConsentInfoPage, {
   FRIENDLY_TITLE,
-  consentVersionFor,
+  CONSENT_VERSION,
   CONTACT_EMAIL,
   PI_NAME,
   ETHICS_REFERENCE,
@@ -27,14 +27,6 @@ import ReturningParticipantGate from './ui/ReturningParticipantGate.jsx';
 import WelcomeBackPage from './ui/WelcomeBackPage.jsx';
 import UserIdScreen from './ui/UserIdScreen.jsx';
 import { generateUserId, normalizeUserId } from './lib/userId.js';
-import { getRecruitment, prolificCompletionUrl } from './lib/recruitment.js';
-import { claimPaymentCode, lookupPaymentCodeOwner } from './lib/paymentCodeClaim.js';
-import { recordPaymentRequest } from './lib/paymentRequest.js';
-import {
-  claimProlificSession,
-  markProlificSessionCompleted,
-} from './lib/prolificSessionClaim.js';
-import PaymentCompletionPage from './ui/PaymentCompletionPage.jsx';
 import { usePhaseRouter } from './hooks/usePhaseRouter.js';
 import { useParticipantProfile } from './hooks/useParticipantProfile.js';
 import { useSessionPersistence } from './hooks/useSessionPersistence.js';
@@ -92,7 +84,6 @@ export default function MainApp() {
     participantHash,
     participantProfile,
     emailPlaintext,
-    prolificId,
     sessionCount,
     setSessionCount,
     usableSessionCount,
@@ -105,7 +96,6 @@ export default function MainApp() {
     pastDemonTrials,
     requireUid,
     loadParticipant,
-    loadParticipantByKey,
     peekParticipant,
     initAutoParticipant,
     setCumulativeHistory,
@@ -180,87 +170,21 @@ export default function MainApp() {
     goToResults,
     goToSummary,
     goToDone,
-    goToPayment,
     goToAutoComplete,
     goToAIComplete,
     goToMaxSessions,
   } = usePhaseRouter();
   const [declinedParticipation, setDeclinedParticipation] =
     useState(false);
-  // null | 'already_used' | 'missing_session_id' | 'error' -- set when a Prolific link can't start a session
-  const [prolificBlock, setProlificBlock] = useState(null);
-  // Entry before consent: 'ask' (volunteers: "have you taken part before?"), 'checking'
-  // (Prolific / paid-link users: a quick read-only look-up), 'welcome_back' (already consented
-  // to the current text, so skip consent), or 'consent'.
-  const [entryStep, setEntryStep] = useState(() =>
-    getRecruitment().source === 'volunteer' ? 'ask' : 'checking',
-  );
-  const [returning, setReturning] = useState(null); // { key } | { email } | { prolificId }
+  // Entry before consent: 'ask' ("have you taken part before?"), 'welcome_back' (already
+  // consented to the current text, so skip consent), or 'consent'.
+  const [entryStep, setEntryStep] = useState('ask');
+  const [returning, setReturning] = useState(null); // { email } | { userId }
   const [prefillEmail, setPrefillEmail] = useState('');
-  // Volunteer who chose a generated user ID: the new ID, and the consent details to finish with
+  // Participant who chose a generated user ID: the new ID, and the consent details to finish with
   const [newUserId, setNewUserId] = useState(null);
   const [pendingConsent, setPendingConsent] = useState(null);
   const [entryBusy, setEntryBusy] = useState(false);
-  // true once this participant has clicked "Request payment now" (ends participation)
-  const [paymentRequested, setPaymentRequested] = useState(false);
-  // Read once from the URL at startup (stable object, safe in effect deps).
-  const recruitment = useMemo(() => getRecruitment(), []);
-  // Mark the Prolific session as completed when the end of the session is
-  // reached, so the same link cannot be resumed afterwards.
-  useEffect(() => {
-    if (phase !== 'payment' && phase !== 'summary') return;
-    const rec = getRecruitment();
-    if (rec.source !== 'prolific') return;
-    markProlificSessionCompleted(rec).catch((err) =>
-      console.error('Prolific completion mark failed:', err),
-    );
-  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
-  // People arriving through a Prolific link or a personal payment-code link are identified by
-  // the link itself. If they have already consented to the current text, skip consent.
-  // Read-only; any failure just falls back to showing the consent page.
-  useEffect(() => {
-    if (phase !== 'consent' || entryStep !== 'checking' || !uid) return;
-    if (isAutoMode || isAIMode) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const wanted = consentVersionFor(recruitment.source);
-        let found = null;
-        if (recruitment.source === 'prolific') {
-          const r = await peekParticipant({ prolificId: recruitment.prolificId });
-          if (r.profile?.consent_version === wanted) {
-            found = { prolificId: recruitment.prolificId };
-          }
-        } else if (recruitment.tremendousToken) {
-          const { valid, owner } = await lookupPaymentCodeOwner(recruitment.tremendousToken);
-          if (valid && owner) {
-            const r = await peekParticipant({ key: owner });
-            if (r.profile?.consent_version === wanted) found = { key: owner };
-          }
-        }
-        if (cancelled) return;
-        if (found) {
-          setReturning(found);
-          setEntryStep('welcome_back');
-        } else {
-          setEntryStep('consent');
-        }
-      } catch (err) {
-        console.error('Returning-participant check failed (showing consent):', err);
-        if (!cancelled) setEntryStep('consent');
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [phase, entryStep, uid]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Never leave someone on "Loading" if sign-in or the check hangs: fall back to consent.
-  useEffect(() => {
-    if (entryStep !== 'checking') return undefined;
-    const t = setTimeout(() => setEntryStep('consent'), 8000);
-    return () => clearTimeout(t);
-  }, [entryStep]);
   const [blockIdx, setblockIdx] = useState(-1);
   const [lastBlock, setLastBlock] = useState(null);
   const [totals, setTotals] = useState({ k: 0, n: 0 });
@@ -311,9 +235,7 @@ export default function MainApp() {
     pastDemonTrials,
     participantProfile,
     emailPlaintext,
-    prolificId,
     emailOptInRef,
-    recruitment,
     onHistoryUpdated: setCumulativeHistory,
   });
 
@@ -495,77 +417,27 @@ export default function MainApp() {
   // CONSENT - Skip for auto/AI modes
   // ---- Starting a session, after either the consent page or the welcome-back page.
   // Every guard lives here so a returning participant who skips consent goes through exactly the
-  // same checks as one who consents: Prolific link reuse, payment already requested, personal
-  // payment code, Prolific WAVE, the session limit.
+  // same checks as one who consents.
   const startEntry = async ({ load, contact, consentVersion }) => {
-    const rec = getRecruitment();
-    // Prolific: one SESSION_ID may start one session. Fail closed.
-    if (rec.source === 'prolific') {
-      try {
-        const claim = await claimProlificSession(await requireUid(), rec);
-        if (!claim.ok) {
-          setProlificBlock(claim.reason);
-          return;
-        }
-      } catch (err) {
-        console.error('Prolific session claim failed:', err);
-        setProlificBlock('error');
-        return;
-      }
-    }
     // Reset completion state so it's recomputed fresh for this session
     resetCompletionFlag();
     // Results-contact permission (also used when a session completes). Only set when a consent
-    // page gave an answer this visit. Without an email or Prolific ID there is nothing to
-    // contact them through: false.
+    // page gave an answer this visit. Without an email there is nothing to contact them
+    // through: false.
     if (contact) {
-      emailOptInRef.current =
-        contact.email || contact.prolificId ? contact.resultsContact : false;
+      emailOptInRef.current = contact.email ? contact.resultsContact : false;
     }
     const loaded = await load();
-    let { skipPreQ, usableCount } = loaded;
-    const { participantHash: loadedHash, paymentRequested: alreadyRequested } = loaded;
-    // Payment already requested: participation has ended.
-    if (alreadyRequested) {
-      setProlificBlock('payment_requested');
-      return;
-    }
+    const { skipPreQ, usableCount, participantHash: loadedHash } = loaded;
     // Remember which consent text this participant agreed to, so returning visits can skip it.
     if (consentVersion && loadedHash) {
       saveConsentRecord(loadedHash, { version: consentVersion }).catch((e) =>
         console.error('Consent record save failed:', e),
       );
     }
-    // Personal payment code in the link: must be genuine, and usable by one participant only.
-    // Fail closed. (No code at all is allowed; such participants simply can't be paid.)
-    if (rec.source === 'direct' && rec.tremendousToken && loadedHash) {
-      try {
-        const codeClaim = await claimPaymentCode(rec.tremendousToken, loadedHash);
-        if (!codeClaim.ok) {
-          setProlificBlock(codeClaim.reason);
-          return;
-        }
-      } catch (err) {
-        console.error('Payment code check failed:', err);
-        setProlificBlock('error');
-        return;
-      }
-    }
-    // Prolific WAVE=n in the link is authoritative for the session number: this is session n,
-    // so n-1 are already done, and the pre-questionnaire is shown only on wave 1.
-    if (rec.source === 'prolific' && rec.wave) {
-      if (rec.wave - 1 !== usableCount) {
-        console.warn(
-          `WAVE=${rec.wave} differs from stored session count ${usableCount}; using WAVE.`,
-        );
-      }
-      setSessionCount(rec.wave - 1);
-      usableCount = rec.wave - 1;
-      skipPreQ = rec.wave > 1;
-    }
     // Contact preferences, saved with the private linkage record each time a consent page is
     // answered. The latest answer is current; every answer is kept in contact_history.
-    if ((contact?.email || contact?.prolificId) && loadedHash) {
+    if (contact?.email && loadedHash) {
       saveContactPreferences(loadedHash, {
         resultsContact: contact.resultsContact,
         futureContact: contact.futureContact,
@@ -576,8 +448,7 @@ export default function MainApp() {
       goToMaxSessions();
       return;
     }
-    // Straight on: skip the pre-questionnaire only if this participant has already submitted it
-    // (or WAVE > 1 for Prolific).
+    // Straight on: skip the pre-questionnaire only if this participant has already submitted it.
     if (skipPreQ) goToOnboarding();
     else goToPreQ();
   };
@@ -587,27 +458,6 @@ export default function MainApp() {
     if (isAutoMode || isAIMode) {
       goToOnboarding();
       return null;
-    }
-
-    if (prolificBlock) {
-      return (
-        <div className="App" style={{ textAlign: 'center', padding: 24 }}>
-          <h1>This link cannot be used</h1>
-          <p>
-            {prolificBlock === 'payment_requested'
-              ? 'You have already requested payment, so your participation in the study has ended. Thank you for taking part!'
-              : prolificBlock === 'invalid_code'
-              ? 'This study link is not valid. Please use the exact link you were sent, or contact a.campbell@lmu.de.'
-              : prolificBlock === 'code_used'
-                ? 'This study link has already been used by another participant. Please contact a.campbell@lmu.de.'
-                : prolificBlock === 'already_used'
-              ? 'This Prolific link has already been used for a session. Please return to Prolific and start a new session from there.'
-              : prolificBlock === 'missing_session_id'
-                ? 'This link is incomplete. Please return to Prolific and open the study from there.'
-                : 'Something went wrong while checking your link. Please reload the page or return to Prolific and try again.'}
-          </p>
-        </div>
-      );
     }
 
     if (declinedParticipation) {
@@ -625,14 +475,6 @@ export default function MainApp() {
       );
     }
 
-    if (entryStep === 'checking') {
-      return (
-        <div className="App" style={{ textAlign: 'center', padding: 24 }}>
-          <p>Loading…</p>
-        </div>
-      );
-    }
-
     if (entryStep === 'ask') {
       return (
         <ReturningParticipantGate
@@ -644,7 +486,7 @@ export default function MainApp() {
               ? { email: typed }
               : { userId: normalizeUserId(typed) };
             const r = await peekParticipant(who);
-            if (r.profile?.consent_version === consentVersionFor('volunteer')) {
+            if (r.profile?.consent_version === CONSENT_VERSION) {
               setReturning(who);
               setEntryStep('welcome_back');
               return { found: true };
@@ -665,19 +507,12 @@ export default function MainApp() {
       return (
         <WelcomeBackPage
           busy={entryBusy}
-          source={recruitment.source}
           onContinue={async () => {
             setEntryBusy(true);
             try {
               await startEntry({
                 load: () =>
-                  returning?.key
-                    ? loadParticipantByKey(returning.key)
-                    : loadParticipant(
-                        returning?.email || null,
-                        returning?.prolificId || null,
-                        returning?.userId || null,
-                      ),
+                  loadParticipant(returning?.email || null, returning?.userId || null),
                 contact: null,
                 consentVersion: null,
               });
@@ -695,7 +530,7 @@ export default function MainApp() {
           userId={newUserId}
           onConfirmed={() =>
             startEntry({
-              load: () => loadParticipant(null, null, newUserId),
+              load: () => loadParticipant(null, newUserId),
               contact: { email: null, resultsContact: false, futureContact: false },
               consentVersion: pendingConsent?.consentVersion || null,
             })
@@ -707,12 +542,10 @@ export default function MainApp() {
     return (
       <div style={{ position: 'relative' }}>
         <ConsentInfoPage
-          recruitment={getRecruitment()}
           initialEmail={prefillEmail}
           onDecline={() => setDeclinedParticipation(true)}
           onAgree={async ({
             email,
-            prolificId: consentProlificId,
             resultsContact,
             futureContact,
             consentVersion,
@@ -733,8 +566,8 @@ export default function MainApp() {
               return;
             }
             return startEntry({
-              load: () => loadParticipant(email, consentProlificId),
-              contact: { email, prolificId: consentProlificId, resultsContact, futureContact },
+              load: () => loadParticipant(email),
+              contact: { email, resultsContact, futureContact },
               consentVersion,
             });
           }}
@@ -1452,53 +1285,17 @@ export default function MainApp() {
                   }
                 }
                 setSessionCount(newCount);
-                goToPayment();
+                goToSummary();
                 return;
               }
 
               // Cumulative data already saved in results phase — just update session count and proceed
               setSessionCount(sessionCount + 1);
-              goToPayment();
+              goToSummary();
             } catch (e) {
               console.warn('Post survey save error:', e);
-              goToPayment();
+              goToSummary();
             }
-          }}
-        />
-      </div>
-    );
-  }
-
-  // PAYMENT - Provider-neutral session-completion screen (no payment integration yet)
-  if (phase === 'payment') {
-    // Prolific pays per submission and volunteers are not paid, so neither has
-    // a balance or payout choice: go straight to the thank-you page (which
-    // carries the return-to-Prolific link for Prolific participants).
-    if (
-      isAutoMode ||
-      isAIMode ||
-      recruitment.source === 'prolific' ||
-      recruitment.source === 'volunteer'
-    ) {
-      goToSummary();
-      return null;
-    }
-
-    return (
-      <div style={{ position: 'relative' }}>
-        <PaymentCompletionPage
-          sessionsCompleted={sessionCount}
-          totalSessions={C.TARGET_SESSIONS}
-          amountPerSession={5}
-          onReturnLater={() => goToSummary()}
-          onFinishAndRequestPayment={async () => {
-            await recordPaymentRequest({
-              participantHash,
-              tremendousCode: recruitment.tremendousToken,
-              sessionsCompleted: sessionCount,
-            });
-            setPaymentRequested(true);
-            goToSummary();
           }}
         />
       </div>
@@ -1743,24 +1540,15 @@ export default function MainApp() {
 
   // FINAL SCREEN
   if (phase === 'summary') {
-    const isProlificSummary = recruitment.source === 'prolific';
-    const sessionsRemain =
-      !paymentRequested && sessionCount < C.TARGET_SESSIONS;
-    const completionUrl = prolificCompletionUrl(
-      recruitment.wave ?? sessionCount,
-      C.PROLIFIC_COMPLETION_CODES,
-      C.PROLIFIC_COMPLETION_CODE_DEFAULT,
-    );
+    const sessionsRemain = sessionCount < C.TARGET_SESSIONS;
 
-    // After the last session (or "Request payment now"): the fuller end-of-study screen.
-    const isFinal = paymentRequested || sessionCount >= C.TARGET_SESSIONS;
-    const isPaidLink = !isProlificSummary && recruitment.source !== 'volunteer';
+    // After the last session: the fuller end-of-study screen.
+    const isFinal = !sessionsRemain;
     const optedIn =
       typeof emailOptInRef.current === 'boolean'
         ? emailOptInRef.current
         : !!participantProfile?.email_opt_in;
-    const volunteerNoContact =
-      recruitment.source === 'volunteer' && !emailPlaintext;
+    const noContact = !emailPlaintext;
     const boxStyle = {
       textAlign: 'left',
       marginBottom: 24,
@@ -1776,27 +1564,6 @@ export default function MainApp() {
           style={{ textAlign: 'center', maxWidth: 600, margin: '0 auto', padding: 24 }}
         >
           <h1>Thank you — your participation is complete</h1>
-
-          {isProlificSummary && (
-            <div style={{ marginBottom: 24 }}>
-              <p style={{ fontSize: 17, lineHeight: 1.6 }}>
-                Please click the button below to return to Prolific, so
-                that your session is recorded and you can be paid.
-              </p>
-              <a
-                href={completionUrl}
-                className="primary-btn"
-                style={{
-                  display: 'inline-block',
-                  textDecoration: 'none',
-                  fontSize: '1.15rem',
-                  padding: '0.9rem 1.6rem',
-                }}
-              >
-                Return to Prolific
-              </a>
-            </div>
-          )}
 
           <div style={boxStyle}>
             <h4 style={{ marginTop: 0 }}>About this study</h4>
@@ -1831,30 +1598,13 @@ export default function MainApp() {
             </p>
           </div>
 
-          {isPaidLink && (
-            <div style={boxStyle}>
-              <h4 style={{ marginTop: 0 }}>Payment</h4>
-              <p style={{ fontSize: 20, fontWeight: 700 }}>
-                Total compensation earned: €{sessionCount * 5}
-              </p>
-              <p style={{ marginBottom: 0 }}>
-                {paymentRequested
-                  ? 'Your payment request has been received. '
-                  : ''}
-                Eligible payments are normally processed within 7–14 days.
-              </p>
-            </div>
-          )}
-
           <div style={boxStyle}>
             <h4 style={{ marginTop: 0 }}>Study findings</h4>
             <p style={{ marginBottom: 0 }}>
-              {volunteerNoContact
+              {noContact
                 ? 'You are taking part with a user ID, so we have no way to contact you. If you would like to be informed about the findings later, you can email the research team using the contact information below.'
                 : optedIn
-                  ? isProlificSummary
-                    ? 'Since you opted in to results contact, we will message you a summary of the overall study findings through Prolific if a participant update is issued.'
-                    : 'Since you opted in to results contact, we will email a summary of the overall study findings to the address you provided if a participant update is issued.'
+                  ? 'Since you opted in to results contact, we will email a summary of the overall study findings to the address you provided if a participant update is issued.'
                   : "You did not opt in to receive a summary of the overall findings. If you'd like to be informed later, you can email the research team using the contact information below."}
             </p>
           </div>
@@ -1899,27 +1649,6 @@ export default function MainApp() {
       >
         <h1>Thank You!</h1>
 
-        {isProlificSummary && (
-          <div style={{ marginBottom: 24 }}>
-            <p style={{ fontSize: 17, lineHeight: 1.6 }}>
-              Please click the button below to return to Prolific, so
-              that your session is recorded and you can be paid.
-            </p>
-            <a
-              href={completionUrl}
-              className="primary-btn"
-              style={{
-                display: 'inline-block',
-                textDecoration: 'none',
-                fontSize: '1.15rem',
-                padding: '0.9rem 1.6rem',
-              }}
-            >
-              Return to Prolific
-            </a>
-          </div>
-        )}
-
         <div
           style={{
             textAlign: 'left',
@@ -1930,19 +1659,13 @@ export default function MainApp() {
           }}
         >
           <h3>
-            {paymentRequested
-              ? 'Payment requested'
-              : isProlificSummary
-                ? `Session ${sessionCount} of ${C.TARGET_SESSIONS} complete`
-                : sessionsRemain
-                ? `${sessionCount} Session${sessionCount !== 1 ? 's' : ''} Complete — ${C.TARGET_SESSIONS - sessionCount} more to go`
-                : `All ${C.TARGET_SESSIONS} Sessions Complete`}
+            {sessionsRemain
+              ? `${sessionCount} Session${sessionCount !== 1 ? 's' : ''} Complete — ${C.TARGET_SESSIONS - sessionCount} more to go`
+              : `All ${C.TARGET_SESSIONS} Sessions Complete`}
           </h3>
           <p>
             Thank you for participating in this research on temporal
             pattern influence.
-            {paymentRequested &&
-              ' Your payment request has been received. Your participation is now complete, and you will be paid for the sessions you completed.'}
           </p>
 
           <h4>Questions or Concerns</h4>
@@ -1963,11 +1686,12 @@ export default function MainApp() {
           }}
         >
           <ul style={{ textAlign: 'left', marginTop: 0 }}>
-            {sessionsRemain && !isProlificSummary && (
+            {sessionsRemain && (
               <li>
-                {recruitment.source === 'volunteer'
-                  ? 'When you are ready for your next session, use the same link you used today, and enter your user ID or email address when asked. If you do not, your sessions will not be linked together.'
-                  : 'When you are ready for your next session, use the same link you used today.'}
+                When you are ready for your next session, use the same link
+                you used today, and enter your user ID or email address when
+                asked. If you do not, your sessions will not be linked
+                together.
               </li>
             )}
             <li>

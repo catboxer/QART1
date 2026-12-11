@@ -18,9 +18,7 @@
 //   PRESCREEN_COLLECTION            one document per session, with subcollections
 //                                   minutes/{n}, block_commits/{n}, audits/after_block_{n}
 //   PARTICIPANT_COLLECTION          one pseudonymous profile per participant key
-//   EMAIL_LOOKUP_COLLECTION         PRIVATE linkage record (plaintext email / Prolific ID, code)
-//   PROLIFIC_SESSION_COLLECTION     one claim per Prolific SESSION_ID
-//   PAYMENT_CODE_COLLECTION         one claim per personal payment code
+//   EMAIL_LOOKUP_COLLECTION         PRIVATE linkage record (plaintext email)
 //   participants/{uid}              this browser's private questionnaire answers
 
 import {
@@ -76,28 +74,15 @@ export async function markQuestionnaireDone(key) {
   );
 }
 
-/** The participant clicked "Request payment now" (participation ends). */
-export async function markPaymentRequested(key) {
-  await setDoc(
-    doc(db, C.PARTICIPANT_COLLECTION, key),
-    { payment_requested: true, payment_requested_at: serverTimestamp() },
-    { merge: true },
-  );
-}
-
-/**
- * Called once when a session finishes. Adds to the profile's session counter
- * (or sets it to the Prolific wave when one was given), and records the date.
- */
+/** Called once when a session finishes. Adds to the profile's session counter and records the date. */
 export async function recordSessionCompletedOnProfile(
   key,
-  { wave, sessionType, emailOptIn, isNewProfile, hits, trials },
+  { sessionType, emailOptIn, isNewProfile, hits, trials },
 ) {
   await setDoc(
     doc(db, C.PARTICIPANT_COLLECTION, key),
     {
-      // Prolific wave (when given) is authoritative; otherwise add one.
-      session_count: wave ? wave : increment(1),
+      session_count: increment(1),
       // Running totals across all sessions, for the "average across all completed
       // sessions" figure on the results screen.
       ...(Number.isFinite(hits) && Number.isFinite(trials)
@@ -113,19 +98,17 @@ export async function recordSessionCompletedOnProfile(
   );
 }
 
-// ── Private linkage record (plaintext email / Prolific ID, payment code) ─────
+// ── Private linkage record (plaintext email) ─────────────────────────────────
 
 /** Fields left undefined/null are not written (including emailOptIn). */
 export async function saveLinkageRecord(
   key,
-  { email, prolificId, tremendousToken, emailOptIn },
+  { email, emailOptIn },
 ) {
   await setDoc(
     doc(db, C.EMAIL_LOOKUP_COLLECTION, key),
     {
       ...(email ? { email } : {}),
-      ...(prolificId ? { prolific_id: prolificId } : {}),
-      ...(tremendousToken ? { tremendous_token: tremendousToken } : {}),
       ...(emailOptIn !== undefined ? { email_opt_in: emailOptIn } : {}),
       updated_at: serverTimestamp(),
     },
@@ -157,7 +140,7 @@ export async function saveContactPreferences(
 
 // ── This browser's private questionnaire answers: participants/{uid} ─────────
 
-/** Session count for people with no email/Prolific ID (same-browser only); null if none. */
+/** Session count for people with no email (same-browser only); null if none. */
 export async function getUidSessionCount(uid) {
   const snap = await getDoc(doc(db, 'participants', uid));
   return snap.exists() ? (snap.data().exp5_sessions ?? 0) : null;
@@ -256,45 +239,4 @@ export async function saveBlockCommit(session, blockIdx, fields) {
 /** Randomness audit: sessions/{id}/audits/after_block_{blockIdx} */
 export async function saveAudit(session, blockIdx, fields) {
   await setDoc(doc(session, 'audits', `after_block_${blockIdx}`), fields);
-}
-
-// ── Prolific session claims (one session per Prolific SESSION_ID) ────────────
-
-/** -> claim data, or null if the SESSION_ID has not been used. */
-export async function getProlificClaim(sessionId) {
-  const snap = await getDoc(doc(db, C.PROLIFIC_SESSION_COLLECTION, sessionId));
-  return snap.exists() ? snap.data() : null;
-}
-
-/** Create the claim. Throws (permission-denied) if it already exists. */
-export async function createProlificClaim(sessionId, { uid, studyId }) {
-  await setDoc(doc(db, C.PROLIFIC_SESSION_COLLECTION, sessionId), {
-    uid,
-    study_id: studyId || null,
-    completed: false,
-    created_at: serverTimestamp(),
-  });
-}
-
-export async function completeProlificClaim(sessionId) {
-  await updateDoc(doc(db, C.PROLIFIC_SESSION_COLLECTION, sessionId), {
-    completed: true,
-    completed_at: serverTimestamp(),
-  });
-}
-
-// ── Payment-code claims (one participant per personal payment code) ──────────
-
-/** -> the participant key that claimed this code, or null if unclaimed. */
-export async function getPaymentCodeClaimOwner(code) {
-  const snap = await getDoc(doc(db, C.PAYMENT_CODE_COLLECTION, code));
-  return snap.exists() ? (snap.data().participant_hash ?? null) : null;
-}
-
-/** Create the claim. Throws (permission-denied) if it already exists. */
-export async function createPaymentCodeClaim(code, participantKey) {
-  await setDoc(doc(db, C.PAYMENT_CODE_COLLECTION, code), {
-    participant_hash: participantKey,
-    created_at: serverTimestamp(),
-  });
 }

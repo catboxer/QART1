@@ -8,7 +8,7 @@ import {
 import { normalizeUserId } from '../lib/userId.js';
 
 // ── identifier → truncated SHA-256 hex ───────────────────────────────────────
-// Emails hash as-is; Prolific IDs get a prefix so the two can never collide.
+// Emails hash as-is; generated user IDs get a prefix so the two can never collide.
 async function hashIdentifier(value) {
   const encoded = new TextEncoder().encode(value.toLowerCase().trim());
   const buf = await crypto.subtle.digest('SHA-256', encoded);
@@ -20,17 +20,15 @@ async function hashIdentifier(value) {
 
 /**
  * Find a participant's profile from the identifiers they supplied (read-only).
- * Candidate keys are tried in order (email first, then Prolific ID); the canonical key is the
+ * Candidate keys are tried in order (email first, then user ID); the canonical key is the
  * first candidate that already has a profile, following an `alias_of` pointer if that
  * candidate is only an alias. If none exists yet, it is the first candidate.
  * -> { hash, profile (data or null), candidates, existsByCandidate }
  */
-async function resolveProfile(emailClean, prolificClean, userIdClean = '') {
+async function resolveProfile(emailClean, userIdClean = '') {
   const candidates = [];
   if (emailClean) candidates.push(await hashIdentifier(emailClean));
-  if (prolificClean)
-    candidates.push(await hashIdentifier(`prolific:${prolificClean}`));
-  // Volunteers who give no email use a generated four-word user ID; only a one-way
+  // Participants who give no email use a generated four-word user ID; only a one-way
   // code made from it is ever stored.
   if (userIdClean)
     candidates.push(await hashIdentifier(`volunteer-id:${userIdClean}`));
@@ -73,7 +71,6 @@ export function useParticipantProfile({ C }) {
   const [participantHash, setParticipantHash] = useState(null);
   const [participantProfile, setParticipantProfile] = useState(null);
   const [emailPlaintext, setEmailPlaintext] = useState('');
-  const [prolificId, setProlificId] = useState('');
   const [sessionCount, setSessionCount] = useState(0);
   const [usableSessionCount, setUsableSessionCount] = useState(0);
   const [pastH_s, setPastH_s] = useState([]);
@@ -130,19 +127,17 @@ export function useParticipantProfile({ C }) {
   // ── loadParticipant — called from ConsentGate.onAgree ───────────────────────
   // Returns { skipPreQ, usableCount } so the caller can navigate (and gate on max sessions).
   const loadParticipant = useCallback(
-    async (email, prolificIdInput, userIdInput) => {
+    async (email, userIdInput) => {
       let profile = null;
       let usableCount = 0;
       let resolvedHash = null;
       const emailClean = (email || '').trim();
-      const prolificClean = (prolificIdInput || '').trim();
       const userIdClean = normalizeUserId(userIdInput);
-      if (emailClean || prolificClean || userIdClean) {
+      if (emailClean || userIdClean) {
         setEmailPlaintext(emailClean);
-        setProlificId(prolificClean);
         try {
           const { hash, profile: foundProfile, candidates, existsByCandidate } =
-            await resolveProfile(emailClean, prolificClean, userIdClean);
+            await resolveProfile(emailClean, userIdClean);
           setParticipantHash(hash);
           resolvedHash = hash;
           profile = foundProfile;
@@ -184,14 +179,13 @@ export function useParticipantProfile({ C }) {
 
       // preQ is skipped only if THIS participant's profile says it was
       // submitted (not a device-wide flag, which would leak across people
-      // sharing a browser). A Prolific wave number overrides this.
+      // sharing a browser).
       const skipPreQ = !!profile?.pre_q_completed;
       return {
         skipPreQ,
         usableCount,
         participantHash: resolvedHash,
         profileSessionCount: profile?.session_count ?? 0,
-        paymentRequested: !!profile?.payment_requested,
       };
     },
     [uid],
@@ -199,47 +193,14 @@ export function useParticipantProfile({ C }) {
 
   // ── peekParticipant — read-only lookup used BEFORE consent to see whether a
   // returning participant can skip it. Sets no state and writes nothing.
-  // Give an email, Prolific ID and/or user ID, or an already-known participant `key`.
+  // Give an email and/or user ID.
   // -> { hash, profile (data or null) }
-  const peekParticipant = useCallback(async ({ email, prolificId: pid, userId, key } = {}) => {
-    if (key) {
-      const found = await getParticipantProfile(key);
-      return { hash: key, profile: found.exists ? found.data : null };
-    }
+  const peekParticipant = useCallback(async ({ email, userId } = {}) => {
     const { hash, profile } = await resolveProfile(
       (email || '').trim(),
-      (pid || '').trim(),
       normalizeUserId(userId),
     );
     return { hash, profile };
-  }, []);
-
-  // ── loadParticipantByKey — like loadParticipant, for a returning participant
-  // identified by a known key (their payment-code claim) instead of an email.
-  const loadParticipantByKey = useCallback(async (key) => {
-    let profile = null;
-    let usableCount = 0;
-    try {
-      setParticipantHash(key);
-      const found = await getParticipantProfile(key);
-      profile = found.exists ? found.data : null;
-      setParticipantProfile(profile);
-      const sc = profile?.session_count ?? 0;
-      usableCount = sc;
-      setSessionCount(sc);
-      setUsableSessionCount(sc);
-      setPastSubjectHits(profile?.total_hits ?? 0);
-      setPastDemonTrials(profile?.total_trials ?? 0);
-    } catch (err) {
-      console.error('Profile load error (non-blocking):', err);
-    }
-    return {
-      skipPreQ: !!profile?.pre_q_completed,
-      usableCount,
-      participantHash: key,
-      profileSessionCount: profile?.session_count ?? 0,
-      paymentRequested: !!profile?.payment_requested,
-    };
   }, []);
 
   return {
@@ -248,7 +209,6 @@ export function useParticipantProfile({ C }) {
     participantHash,
     participantProfile,
     emailPlaintext,
-    prolificId,
     sessionCount,        // all completed human sessions — display + profile write
     setSessionCount,     // for postQ session-count increment
     usableSessionCount,  // sessions with full reconstructable data — analysis gate
@@ -261,7 +221,6 @@ export function useParticipantProfile({ C }) {
     pastDemonTrials,
     requireUid,
     loadParticipant,
-    loadParticipantByKey,
     peekParticipant,
     initAutoParticipant,
     setCumulativeHistory,

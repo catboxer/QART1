@@ -8,6 +8,7 @@ import {
 } from '../lib/database.js';
 import { packBitsToBase64, unpackBitsFromBase64 } from '../lib/rawBitsCodec.js';
 import { normalCdf } from '../stats/index.js';
+import { getReferralSource } from '../lib/referralSource.js';
 
 // Linear regression of ys ~ index; returns slope + two-tailed p-value.
 function linReg(ys) {
@@ -56,7 +57,7 @@ function rleEncode(arr) {
  *   subjectBitsHistory, demonBitsHistory,
  *   pastH_s, pastH_d, pastBits, pastDemonBits,
  *   pastSubjectHits, pastDemonHits, pastDemonTrials,
- *   participantProfile, emailPlaintext, prolificId, onHistoryUpdated,
+ *   participantProfile, emailPlaintext, onHistoryUpdated,
  * }} options
  */
 export function useSessionPersistence({
@@ -70,8 +71,7 @@ export function useSessionPersistence({
   subjectBitsHistory, demonBitsHistory,
   pastH_s, pastH_d, pastBits, pastDemonBits,
   pastSubjectHits = 0, pastDemonHits, pastDemonTrials,
-  participantProfile, emailPlaintext, prolificId, emailOptInRef, onHistoryUpdated,
-  recruitment,
+  participantProfile, emailPlaintext, emailOptInRef, onHistoryUpdated,
 }) {
   const [runRef, setRunRef] = useState(null);
   const ensureRunDocPromiseRef = useRef(null);
@@ -109,18 +109,9 @@ export function useSessionPersistence({
         const docRef = await createSession({
           participant_id: uidNow,
           participant_hash: participantHash || null,
-          recruitment_source: recruitment?.source ?? 'direct', // 'prolific' | 'direct' (paid via Tremendous) | 'volunteer'
           // Session number this run was started as (sessionCount = completed before it).
-          // Prolific: taken from the link's wave when given, else from the profile counter.
           session_number: sessionCount + 1,
-          session_number_source: recruitment?.wave ? 'prolific_wave' : 'profile_count',
-          ...(recruitment?.wave ? { prolific_wave: recruitment.wave } : {}),
-          ...(recruitment?.source === 'prolific'
-            ? {
-                prolific_session_id: recruitment.sessionId || null,
-                prolific_study_id: recruitment.studyId || null,
-              }
-            : {}),
+          referral_source: getReferralSource(), // ?src= code from the link, or null
           experimentId: C.EXPERIMENT_ID,
           blocks_planned: C.BLOCKS_TOTAL,
           timestamp: now.toISOString(),
@@ -144,7 +135,7 @@ export function useSessionPersistence({
 
     ensureRunDocPromiseRef.current = createPromise;
     return await createPromise;
-  }, [runRef, target, uid, requireUid, isAutoMode, isAIMode, participantHash, recruitment, sessionCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runRef, target, uid, requireUid, isAutoMode, isAIMode, participantHash, sessionCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── saveSessionAggregates: end-of-session write ──────────────────────────────
   const saveSessionAggregates = useCallback(async () => {
@@ -278,12 +269,11 @@ export function useSessionPersistence({
 
       // Participant profile: scalars only — no growing arrays
       recordSessionCompletedOnProfile(participantHash, {
-        wave: recruitment?.wave,
         sessionType: isAutoMode ? 'baseline' : isAIMode ? 'ai' : 'human',
         // Only written when this session's consent gave an answer (returning
         // participants skip consent, so their earlier answer must not be overwritten).
         emailOptIn:
-          (emailPlaintext || prolificId) && typeof emailOptInRef?.current === 'boolean'
+          emailPlaintext && typeof emailOptInRef?.current === 'boolean'
             ? emailOptInRef.current
             : undefined,
         isNewProfile: !participantProfile,
@@ -291,15 +281,12 @@ export function useSessionPersistence({
         trials: totals.n,
       }).catch((err) => console.error('Profile save failed:', err));
 
-      // Private linkage record: plaintext email and/or Prolific ID (and the
-      // personal payment code from the link), stored separately from research data
-      if (emailPlaintext || prolificId) {
+      // Private linkage record: plaintext email, stored separately from research data
+      if (emailPlaintext) {
         saveLinkageRecord(participantHash, {
           email: emailPlaintext,
-          prolificId,
-          tremendousToken: recruitment?.tremendousToken,
           emailOptIn:
-            (emailPlaintext || prolificId) && typeof emailOptInRef?.current === 'boolean'
+            typeof emailOptInRef?.current === 'boolean'
               ? emailOptInRef.current
               : undefined,
         }).catch((err) => console.error('Email lookup save failed:', err));
@@ -315,7 +302,7 @@ export function useSessionPersistence({
         count: newCount, usableCount: usableNewCount,
       });
     }
-  }, [phase, sessionCount, usableSessionCount, participantProfile, participantHash, emailPlaintext, prolificId, recruitment, runRef, isAutoMode, isAIMode, onHistoryUpdated, hurstSubjectHistory, hurstDemonHistory, subjectBitsHistory, demonBitsHistory, totalGhostHits, totals.n, totals.k, pastH_s, pastH_d, pastBits, pastDemonBits, pastSubjectHits, pastDemonHits, pastDemonTrials, allRawBitsRef, C, saveSessionAggregates]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, sessionCount, usableSessionCount, participantProfile, participantHash, emailPlaintext, runRef, isAutoMode, isAIMode, onHistoryUpdated, hurstSubjectHistory, hurstDemonHistory, subjectBitsHistory, demonBitsHistory, totalGhostHits, totals.n, totals.k, pastH_s, pastH_d, pastBits, pastDemonBits, pastSubjectHits, pastDemonHits, pastDemonTrials, allRawBitsRef, C, saveSessionAggregates]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     runRef,

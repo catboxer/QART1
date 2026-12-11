@@ -1,8 +1,8 @@
 import React, { useId, useState } from 'react';
 
-// Base version; the displayed/stored version carries a suffix for the form
-// variant shown (Prolific-recruited vs. directly recruited participants).
-export const CONSENT_VERSION = 'STUDY_2_CONSENT_V2_2026-11-17';
+// Stored with each participant's record: a returning participant can skip the consent page
+// only if their stored version equals this one.
+export const CONSENT_VERSION = 'STUDY_2_CONSENT_V3_2026-12-05';
 
 export const PI_NAME = 'Prof. Dr. Markus A. Maier';
 const PI_EMAIL = 'markus.maier@psy.lmu.de';
@@ -26,15 +26,6 @@ export const FORMAL_TITLE =
   'Paired-Delta Protocol: Study 2 - A Preregistered Replication and Extension of the Pilot Study';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * The consent version stored with a participant's record for a given recruitment source:
- * 'prolific' | 'volunteer' | anything else (paid direct). A returning participant can skip the
- * consent page only if their stored version equals this one.
- */
-export function consentVersionFor(source) {
-  return `${CONSENT_VERSION}_${source === 'prolific' ? 'PROLIFIC' : source === 'volunteer' ? 'VOLUNTEER' : 'DIRECT'}`;
-}
 
 /**
  * Section wrapper matching the app's existing .question-block card styling.
@@ -177,10 +168,8 @@ function YesNoQuestion({ legend, name, value, onChange }) {
  *     consents: { participation, dataProcessing, withdrawalAck, deletion, anonymizedUse, emailUse, multiSession, dataHandling } // all true
  *     resultsContact: boolean,
  *     futureContact: boolean,
- *     recruitmentSource: 'prolific'|'direct',
- *     email: string|null,      // direct: required; prolific: null; volunteer: null if wantsUserId
- *     wantsUserId: boolean,    // volunteer chose a generated user ID instead of an email
- *     prolificId: string|null, // prolific: from URL; direct: null
+ *     email: string|null,      // null if wantsUserId
+ *     wantsUserId: boolean,    // participant chose a generated user ID instead of an email
  *   }
  *
  * onDecline() is called when the participant chooses not to participate.
@@ -189,23 +178,9 @@ function YesNoQuestion({ legend, name, value, onChange }) {
 export default function ConsentInfoPage({
   onAgree,
   onDecline,
-  recruitment,
   initialEmail = '',
 }) {
   const idBase = useId();
-  // Prolific-recruited participants arrive with ?PROLIFIC_PID=... in the URL
-  // (see lib/recruitment.js); everyone else sees the direct-recruitment form
-  // (email required, paid via Tremendous). Only the consent page differs.
-  const isProlific =
-    recruitment?.source === 'prolific' && !!recruitment?.prolificId;
-  // Volunteers (no Prolific ID, no personal payment code in the link) are not paid:
-  // all payment wording is removed for them. They still give an email to link sessions.
-  const isVolunteer = !isProlific && recruitment?.source === 'volunteer';
-  const prolificId = isProlific ? recruitment.prolificId : '';
-  const consentVersion = consentVersionFor(
-    isProlific ? 'prolific' : isVolunteer ? 'volunteer' : 'direct',
-  );
-
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [participationConsent, setParticipationConsent] =
     useState(false);
@@ -222,19 +197,13 @@ export default function ConsentInfoPage({
   const [resultsContact, setResultsContact] = useState(null); // null | true | false
   const [futureContact, setFutureContact] = useState(null); // null | true | false
   const [email, setEmail] = useState(initialEmail);
-  // Volunteers may give an email, or choose a user ID that the app creates for them.
+  // Participants may give an email, or choose a user ID that the app creates for them.
   const [idMode, setIdMode] = useState('email'); // 'email' | 'generated'
-  const wantsUserId = isVolunteer && idMode === 'generated';
+  const wantsUserId = idMode === 'generated';
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  // Direct participants must give a valid email (used for payment).
-  // Prolific participants are identified by the Prolific ID from the URL and
-  // are not asked for an email, so the two email-contact questions apply
-  // (and are required) only to direct participants.
-  const hasEmail = !isProlific && !wantsUserId && email.trim() !== '';
-  // Contact answers apply when there is a way to reach the person: an email, or (Prolific) the platform.
-  const canBeContacted = hasEmail || isProlific;
-  const emailValid = isProlific || wantsUserId || EMAIL_RE.test(email.trim());
+  const hasEmail = !wantsUserId && email.trim() !== '';
+  const emailValid = wantsUserId || EMAIL_RE.test(email.trim());
   // The two contact questions are about emailing the participant, so they only
   // apply when an email is given.
   const needsContactAnswers = !wantsUserId;
@@ -262,8 +231,7 @@ export default function ConsentInfoPage({
     setSubmitAttempted(true);
     if (!ready) return;
     onAgree?.({
-      consentVersion,
-      recruitmentSource: isProlific ? 'prolific' : isVolunteer ? 'volunteer' : 'direct',
+      consentVersion: CONSENT_VERSION,
       eligibilityConfirmed: true,
       consents: {
         participation: true,
@@ -275,11 +243,10 @@ export default function ConsentInfoPage({
         multiSession: true,
         dataHandling: true,
       },
-      resultsContact: canBeContacted && !!resultsContact,
-      futureContact: canBeContacted && !!futureContact,
+      resultsContact: hasEmail && !!resultsContact,
+      futureContact: hasEmail && !!futureContact,
       email: hasEmail ? email.trim() : null,
       wantsUserId,
-      prolificId: isProlific ? prolificId : null,
     });
   };
 
@@ -370,7 +337,10 @@ export default function ConsentInfoPage({
 
       {/* 3. What participation involves */}
       <Section title="What participation involves">
-        <p>Participation consists of up to five online sessions.</p>
+        <p>
+          Participation consists of five online sessions. No more than
+          ten sessions can be completed in total.
+        </p>
         <p>
           The first session includes study questionnaires followed by
           the color intent task. The first session
@@ -379,7 +349,7 @@ export default function ConsentInfoPage({
           answer, to check that you are reading carefully.
         </p>
         <p>
-          Sessions 2 through 5 contain a shorter set of questions and
+          Later sessions contain a shorter set of questions and
           the color intent task. Each later session
           is expected to take less than {LATER_SESSION_MINUTES}{' '}
           minutes.
@@ -394,10 +364,7 @@ export default function ConsentInfoPage({
         <p>
           We ask you to complete all five sessions, as the study
           depends on it. Taking part is still voluntary: you may stop
-          at any time
-          {!isVolunteer &&
-            ', and completing all five sessions is not required to retain payment for sessions you have already completed'}
-          .
+          at any time.
         </p>
         <p>
           Immediate experimental feedback is part of the task but does
@@ -428,8 +395,7 @@ export default function ConsentInfoPage({
           to each required questionnaire item in order to continue. Where
           "Prefer not to answer" is offered, selecting that option counts
           as a response. Required items cannot be left blank. You may stop
-          participating at any time
-          {isVolunteer ? '.' : '; compensation is provided for each completed session.'}
+          participating at any time.
         </p>
       </Section>
 
@@ -466,12 +432,6 @@ export default function ConsentInfoPage({
           or stop participating at any time without giving a reason
           and without penalty.
         </p>
-        {!isVolunteer && (
-          <p>
-            Stopping participation will not affect the payment you have
-            earned for completed sessions.
-          </p>
-        )}
         <p>
           While the research team can still connect your participant
           code to your contact record, you may request deletion of
@@ -489,64 +449,16 @@ export default function ConsentInfoPage({
         </p>
       </Section>
 
-      {/* 7. Compensation (not shown to volunteers) */}
-      {!isVolunteer && (
-      <Section title="Compensation">
-        {isProlific ? (
-          <>
-            <p>
-              You will earn €5 for each completed session, up to a
-              maximum of €25 for all five sessions. Prolific pays you
-              after each completed session, in US dollars, in an
-              amount equal to €5 at the current exchange rate.
-            </p>
-            <p>
-              Payment information will be handled separately from
-              questionnaire responses and experimental results.
-            </p>
-          </>
-        ) : (
-          <>
-            <p>
-              You will earn €5, or the equivalent amount offered
-              through the applicable recruitment or payment service,
-              for each completed session. Earnings accumulate across
-              sessions, up to a maximum of €25 for all five sessions.
-            </p>
-            <p>
-              Payment will be issued after you complete all five
-              sessions, request an earlier payout, or two weeks after
-              the study has closed. If you request payment before
-              completing all five sessions, your participation will
-              end and you will not be able to complete additional
-              sessions. You will receive €5 for each session you have
-              already completed. If you decide not to complete all
-              five sessions, you must use the "Request payment now"
-              option or contact the research team to request payment
-              for your completed sessions. Eligible payments will
-              normally be processed within 7–14 days.
-            </p>
-            <p>
-              You will be paid through Tremendous (USA) in the form of
-              an electronic gift card you choose from those available
-              in your country, for example an Amazon gift card. The
-              amount is €5 per session, or the equivalent in the
-              currency of the option you choose. Payment information
-              will be handled separately from questionnaire responses
-              and experimental results. Tremendous will receive only
-              your email address and the amount to be paid.
-            </p>
-          </>
-        )}
-      </Section>
-      )}
-
       {/* 8. Data collection and pseudonymization */}
       <Section title="Data collection and pseudonymization">
         <p>The study may collect:</p>
         <ul>
           <li>A randomly generated participant code</li>
           <li>Session number, date, and time</li>
+          <li>
+            A code in your study link showing where the link was posted
+            (for example, which online group)
+          </li>
           <li>
             Age, gender, and other approved demographic information
           </li>
@@ -558,18 +470,9 @@ export default function ConsentInfoPage({
           <li>Task timing and completion information</li>
           <li>Post-session ratings and strategy responses</li>
           <li>
-            {isProlific
-              ? 'Your Prolific participant ID, used to link your study sessions together, for payment through Prolific, and to contact you through Prolific'
-              : isVolunteer
-                ? 'Your email address, or a user ID created for you if you prefer not to give an email, used to link your study sessions together'
-                : 'Your email address, required for payment administration, and the payment code contained in your personal study link'}
+            Your email address, or a user ID created for you if you prefer
+            not to give an email, used to link your study sessions together
           </li>
-          {!isVolunteer && (
-            <li>
-              Payment-confirmation information, stored separately from
-              research responses
-            </li>
-          )}
         </ul>
       </Section>
 
@@ -577,8 +480,7 @@ export default function ConsentInfoPage({
       <Section title="Data retention and sharing">
         <p>
           Pseudonymized linkage information will be retained only as
-          long as necessary for approved contact, withdrawal,{' '}
-          {isVolunteer ? '' : 'payment administration, '}and data
+          long as necessary for approved contact, withdrawal, and data
           verification, and no later than{' '}
           {RETENTION_DEADLINE}.
         </p>
@@ -592,7 +494,7 @@ export default function ConsentInfoPage({
           Study findings may be published in scientific articles,
           presentations, grant reports, and research repositories.
           Publications will not include names, email addresses,
-          {isVolunteer ? '' : ' payment information,'} private participant codes, or other
+          private participant codes, or other
           information intended to identify individual participants.
         </p>
         <p>
@@ -603,58 +505,25 @@ export default function ConsentInfoPage({
       </Section>
 
       {/* 10. Email use */}
-      <Section title={isProlific ? 'Contact and study updates' : 'Email use'}>
-        {isProlific ? (
-          <>
-            <p>
-              Your Prolific ID is used to link your study sessions together,
-              for payment through Prolific, and to contact you through
-              Prolific. It is
-              stored in a restricted linkage record separate
-              from the primary research dataset. The research team can
-              only contact you through Prolific, and only if you opt in
-              below.
-            </p>
-            <p>
-              If you choose to receive the study results, or you are open
-              to taking part in future studies, answer Yes to the relevant
-              question below. For both, we will contact you through
-              Prolific. Neither
-              choice affects your participation or compensation.
-            </p>
-          </>
-        ) : (
-          <>
-            {isVolunteer ? (
-              <p>
-                To link your study sessions together, you can either give
-                your email address or, if you prefer not to, use a user ID
-                created for you. If you choose a user ID, we cannot contact
-                you or help you if you lose it. An email address is stored
-                in a restricted linkage record separate from the primary
-                research dataset, and will not be used for study updates or
-                future-study contact unless you separately opt in below. If
-                you ask for your data to be deleted, you will need to give
-                us the email address or user ID you used.
-              </p>
-            ) : (
-              <p>
-                Your email address is required for payment administration.
-                It is stored in a restricted linkage record separate from
-                the primary research dataset. It will not be used for study
-                updates or future-study contact unless you separately opt in
-                below.
-              </p>
-            )}
-            <p>
-              If you choose to receive the study results, we will
-              email you a copy of the results when they are available.
-              If you are open to taking part in future studies,
-              answer Yes to the second question below. Neither choice
-              affects your participation{isVolunteer ? '' : ' or compensation'}.
-            </p>
-          </>
-        )}
+      <Section title="Email use">
+        <p>
+          To link your study sessions together, you can either give
+          your email address or, if you prefer not to, use a user ID
+          created for you. If you choose a user ID, we cannot contact
+          you or help you if you lose it. An email address is stored
+          in a restricted linkage record separate from the primary
+          research dataset, and will not be used for study updates or
+          future-study contact unless you separately opt in below. If
+          you ask for your data to be deleted, you will need to give
+          us the email address or user ID you used.
+        </p>
+        <p>
+          If you choose to receive the study results, we will
+          email you a copy of the results when they are available.
+          If you are open to taking part in future studies,
+          answer Yes to the second question below. Neither choice
+          affects your participation.
+        </p>
       </Section>
 
       {/* 10b. How your data are handled */}
@@ -667,9 +536,11 @@ export default function ConsentInfoPage({
         </p>
         <p>
           <strong>Linkage record.</strong>{' '}
-          {isVolunteer
-            ? 'If you give your email address, it is connected to your participant code in a separate restricted linkage record, which is not part of the research dataset. If you choose a user ID instead, no email address is stored, and your ID is kept only in scrambled (one-way) form. '
-            : `Your ${isProlific ? 'Prolific ID' : 'email address'} is connected to your participant code in a separate restricted linkage record, which is not part of the research dataset. `}
+          If you give your email address, it is connected to your
+          participant code in a separate restricted linkage record, which
+          is not part of the research dataset. If you choose a user ID
+          instead, no email address is stored, and your ID is kept only in
+          scrambled (one-way) form.{' '}
           This makes the data pseudonymized until the linkage record is
           destroyed. {RESEARCHER_NAME} will have routine access to the
           linkage record. {PI_NAME} may access it when necessary for
@@ -678,33 +549,16 @@ export default function ConsentInfoPage({
         <p>
           <strong>Website hosting (Netlify, USA).</strong> The study
           website is hosted by Netlify. Netlify sees your IP address
-          and the web address you opened
-          {isProlific
-            ? ', which includes your Prolific ID, study ID and session ID'
-            : isVolunteer
-              ? ''
-              : ', which includes your personal payment code'}
-          , and may keep them in its server logs. It does not see your
-          questionnaire answers,{' '}
-          {isProlific ? '' : 'your email address, '}
-          or your participant code. Random numbers for the task pass
-          through Netlify on their way to your browser but are not
+          and the web address you opened, and may keep them in its server
+          logs. It does not see your questionnaire answers, your email
+          address, or your participant code. Random numbers for the task
+          pass through Netlify on their way to your browser but are not
           stored there.
         </p>
-        {!isVolunteer && (
-        <p>
-          <strong>Payment.</strong>{' '}
-          {isProlific
-            ? 'Prolific pays you after each session. The study never sees your identity, only your Prolific ID, and Prolific never sees your answers.'
-            : 'You are paid by the research team through Tremendous (USA), which receives your email address and the amount to be paid, but none of your answers.'}
-        </p>
-        )}
         <p>
           <strong>Transfers outside the EU.</strong> Transfers to Netlify
           (USA) rely on its certification under the EU–US Data Privacy
           Framework, with standard contractual clauses as a fallback.
-          {!isProlific && !isVolunteer &&
-            ' Transfers to Tremendous (USA) rely on standard contractual clauses.'}
         </p>
       </Section>
 
@@ -792,11 +646,7 @@ export default function ConsentInfoPage({
             checked={withdrawalAck}
             onChange={setWithdrawalAck}
           >
-            I acknowledge that I may stop participating at any time
-            {isVolunteer
-              ? ''
-              : ', and that I will retain payment earned for completed sessions'}
-            .
+            I acknowledge that I may stop participating at any time.
           </RequiredCheckbox>
 
           <RequiredCheckbox
@@ -826,11 +676,9 @@ export default function ConsentInfoPage({
             checked={emailUseAck}
             onChange={setEmailUseAck}
           >
-            {isProlific
-              ? 'I understand that my Prolific ID will be used to link my study sessions together, for payment through Prolific, and to contact me through Prolific.'
-              : isVolunteer
-                ? 'I understand that my email address (or the user ID created for me, if I give no email) will be used to link my study sessions together.'
-                : 'I understand that my email address will be used for payment administration.'}
+            I understand that my email address (or the user ID created
+            for me, if I give no email) will be used to link my study
+            sessions together.
           </RequiredCheckbox>
 
           <RequiredCheckbox
@@ -838,13 +686,9 @@ export default function ConsentInfoPage({
             checked={multiSessionAck}
             onChange={setMultiSessionAck}
           >
-            I understand that this consent covers up to five study
-            sessions, so I will not be asked to consent again
-            {isProlific
-              ? ' when I return through Prolific.'
-              : isVolunteer
-                ? ' when I return, as long as I use the same email address or user ID.'
-                : ' when I return, as long as I use the same personal link.'}
+            I understand that this consent covers all my study
+            sessions (no more than ten), so I will not be asked to consent again when I
+            return, as long as I use the same email address or user ID.
           </RequiredCheckbox>
 
           <RequiredCheckbox
@@ -854,16 +698,10 @@ export default function ConsentInfoPage({
           >
             I understand how my data are collected, stored and used,
             as described in "How your data are handled", including
-            that my IP address goes to Netlify (USA)
-            {isProlific
-              ? ' and that Prolific handles my payment and identity verification.'
-              : isVolunteer
-                ? '.'
-                : ' and that my email address and the amount to be paid go to Tremendous (USA).'}
+            that my IP address goes to Netlify (USA).
           </RequiredCheckbox>
         </div>
 
-        {isVolunteer && (
           <fieldset
             style={{
               border: '1px solid var(--border)',
@@ -915,9 +753,8 @@ export default function ConsentInfoPage({
               </div>
             )}
           </fieldset>
-        )}
 
-        {!isProlific && !wantsUserId && (
+        {!wantsUserId && (
         <div style={{ marginTop: '1.5rem' }}>
           <label
             htmlFor={`${idBase}-email`}
@@ -951,10 +788,7 @@ export default function ConsentInfoPage({
               marginTop: 4,
             }}
           >
-            {isVolunteer
-              ? 'Used only to link your study sessions together.'
-              : 'Used only to issue your payment.'}{' '}
-            Stored in a restricted
+            Used only to link your study sessions together. Stored in a restricted
             linkage record separate from the primary research dataset,
             and never included in published or publicly shared
             research data. It is not used to contact you about the
@@ -972,25 +806,6 @@ export default function ConsentInfoPage({
         </div>
         )}
 
-        {isProlific && (
-          <div style={{ marginTop: '1.5rem' }}>
-            <div style={{ fontWeight: 600, fontSize: 14.5 }}>
-              Your Prolific ID: <code>{prolificId}</code>
-            </div>
-            <div
-              style={{
-                fontSize: 12.5,
-                color: 'var(--muted)',
-                marginTop: 4,
-              }}
-            >
-              Taken automatically from your Prolific link. Used to pay
-              you through Prolific and stored in a restricted linkage
-              record separate from the primary research dataset.
-            </div>
-          </div>
-        )}
-
         {needsContactAnswers && (
         <div style={{ marginTop: '1.5rem' }}>
           <h3 style={{ fontSize: 15, margin: '0 0 0.75rem' }}>
@@ -1006,20 +821,18 @@ export default function ConsentInfoPage({
           >
             You must answer Yes or No to both questions, but either
             answer is acceptable and will not affect your
-            participation{isVolunteer ? '' : ' or compensation'}.
+            participation.
           </p>
 
           <YesNoQuestion
-            legend={isProlific
-              ? 'Would you like to receive a summary of the overall study findings through Prolific if a participant update is issued?'
-              : 'Would you like to receive a summary of the overall study findings if a participant update is issued?'}
+            legend="Would you like to receive a summary of the overall study findings if a participant update is issued?"
             name={`${idBase}-results-contact`}
             value={resultsContact}
             onChange={setResultsContact}
           />
 
           <YesNoQuestion
-            legend={`May the research team contact you${isProlific ? ' through Prolific' : ''} about a related follow-up or future study before ${RETENTION_DEADLINE}?`}
+            legend={`May the research team contact you about a related follow-up or future study before ${RETENTION_DEADLINE}?`}
             name={`${idBase}-future-contact`}
             value={futureContact}
             onChange={setFutureContact}
@@ -1099,7 +912,7 @@ export default function ConsentInfoPage({
           textAlign: 'center',
         }}
       >
-        Consent form version {consentVersion}
+        Consent form version {CONSENT_VERSION}
       </div>
     </div>
   );
