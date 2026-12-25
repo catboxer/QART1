@@ -72,6 +72,25 @@ Participants may give an email at consent. The document ID of their profile is `
 
 ---
 
+## Link Source Codes (`?src=`)
+
+To record where a participant found the study, add `?src=<code>` to the end of the link, using a different code for each place you post it.
+
+```
+https://<your-site>/exp5/?src=reddit-psi
+https://<your-site>/exp5/?src=fb-qrng
+https://<your-site>/exp5/?src=email
+```
+
+- **Format:** lowercase letters, digits, `-` and `_`, up to 40 characters. Other characters are stripped and uppercase is lowercased. An empty or invalid code is saved as `null`.
+- **Other parameters:** if the link already has a `?`, join with `&` (`...?foo=bar&src=reddit-psi`). The query string goes before any `#` (`...?src=test#ai`).
+- **Where it is saved:** `referral_source` on every session record (`src/lib/referralSource.js`, written in `useSessionPersistence.js`). Sessions opened without a code get `null`.
+- **Returning participants:** the code is read on each visit, not remembered. A later session opened from a link without `?src=` is saved with `null`, so ask participants to reuse the same link.
+- **Bookkeeping:** the data holds only the code, so keep your own list of which code was posted where.
+- **Consent:** the consent page tells participants that a link code is recorded.
+
+---
+
 ## AI Agent Mode (`#ai`)
 
 Opening the app with the `#ai` hash enables AI-agent mode, driven by `ai-agent.js` (Puppeteer + `gpt-4o-mini`, run locally via `run-ai.sh`).

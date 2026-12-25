@@ -55,7 +55,7 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
       {step === 'ask' && (
         <>
           <p style={{ fontSize: 18, lineHeight: 1.6 }}>
-            Have you already taken part in this study?
+            Is this your first session, or have you done a session of this study before?
           </p>
           <div
             style={{
@@ -67,14 +67,14 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
             }}
           >
             <button type="button" className="secondary-btn" onClick={onNew}>
-              No, this is my first time
+              This is my first session
             </button>
             <button
               type="button"
               className="primary-btn"
               onClick={() => setStep('email')}
             >
-              Yes, I have
+              I have done a session before
             </button>
           </div>
         </>
@@ -109,7 +109,7 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
           {notFound && (
             <div className="field-hint" role="alert" style={{ marginTop: 8 }}>
               We could not find that email address or user ID. Please check the spelling,
-              or go back and choose "No, this is my first time".
+              or go back and choose "This is my first session".
             </div>
           )}
           {failed && (

@@ -19,6 +19,7 @@ import ConsentInfoPage, {
   CONSENT_VERSION,
   CONTACT_EMAIL,
   PI_NAME,
+  RESEARCHER_NAME,
   ETHICS_REFERENCE,
   RETENTION_DEADLINE,
   LMU_DPO_PHONE,
@@ -30,6 +31,7 @@ import { generateUserId, normalizeUserId } from './lib/userId.js';
 import { usePhaseRouter } from './hooks/usePhaseRouter.js';
 import { useParticipantProfile } from './hooks/useParticipantProfile.js';
 import { useSessionPersistence } from './hooks/useSessionPersistence.js';
+import { sampleHumanGapMs } from './lib/humanPace.js';
 import { useTrialRunner } from './hooks/useTrialRunner.js';
 import { BlockScoreboard } from './Scoring.jsx';
 
@@ -241,7 +243,7 @@ export default function MainApp() {
 
   // ---- trial runner: refs, processTrials (internal), persistMinute (internal),
   //      fetching effect, audit effect, block-persistence effect
-  const { refs: trialRunnerRefs } = useTrialRunner({
+  const { refs: trialRunnerRefs, auditFinishedAtBlock } = useTrialRunner({
     C,
     phase,
     target,
@@ -268,6 +270,23 @@ export default function MainApp() {
     qrngProviderRef,
     qrngProviderSeqRef,
   });
+
+  // Human pacing for #auto: when a block's score screen appears, draw this block-to-block gap
+  // once (from the audit table if an audit break follows this block) and remember when the
+  // block ended, so the wait before the next fetch can be measured from the block's end.
+  const blockEndedAtRef = useRef(null);
+  const drawnGapMsRef = useRef(null);
+  useEffect(() => {
+    if (phase !== 'score' || !isAutoMode) return;
+    const doneIdx = trialRunnerRefs.blockIdxToPersistRef.current;
+    const auditFollows =
+      doneIdx >= 0 &&
+      (doneIdx + 1) % C.AUDIT_EVERY_N_BLOCKS === 0 &&
+      blockIdx < C.BLOCKS_TOTAL;
+    blockEndedAtRef.current = Date.now();
+    drawnGapMsRef.current = sampleHumanGapMs({ afterAudit: auditFollows });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, isAutoMode]);
 
   // Auto-mode and AI-mode: Skip consent/questions, auto-restart, and auto-continue rest screens
   useEffect(() => {
@@ -302,14 +321,27 @@ export default function MainApp() {
       (phase === 'rest' || phase === 'target_announce') &&
       isAutoMode
     ) {
-      // Auto-continue rest/target_announce screens in auto-mode
+      // Auto-continue rest/target_announce screens in auto-mode. With human pacing, the whole
+      // block-to-block gap was drawn from real human gaps when the score screen appeared; wait
+      // out what is left of it, less the fetch itself (a first block has no earlier block).
+      const elapsedMs = blockEndedAtRef.current
+        ? Date.now() - blockEndedAtRef.current
+        : 0;
+      const gapMs = drawnGapMsRef.current ?? sampleHumanGapMs();
+      const waitMs = C.AUTO_MODE_HUMAN_PACE
+        ? Math.max(300, gapMs - elapsedMs - C.AUTO_MODE_FETCH_ALLOWANCE_MS)
+        : C.AUTO_MODE_REST_MS;
       const timer = setTimeout(() => {
+        blockEndedAtRef.current = null;
+        drawnGapMsRef.current = null;
         fetchTriggeredAtRef.current = new Date().toISOString();
         goToFetching(); // Go to fetching phase instead of old startNextMinute
-      }, C.AUTO_MODE_REST_MS);
+      }, waitMs);
       return () => clearTimeout(timer);
     } else if (phase === 'audit' && isAutoMode) {
-      // Auto-continue audit screens in auto-mode
+      // Auto-continue audit screens in auto-mode, but only once the audit bits have come
+      // back and been saved (same rule as the Continue button for human and AI sessions).
+      if (auditFinishedAtBlock !== blockIdx) return;
       const timer = setTimeout(() => {
         goToTargetAnnounce();
       }, C.AUTO_MODE_REST_MS);
@@ -329,7 +361,7 @@ export default function MainApp() {
           markSessionCompleted(runRef).catch(console.error);
         }
       }
-      isAIMode ? goToDone() : goToNext();
+      isAIMode ? goToDone() : goToNext(); // #ai shows the wrap-up questionnaire (the agent's model answers it); #auto skips it
     } else if (
       (phase === 'done' && isAutoMode) ||
       phase === 'summary'
@@ -339,6 +371,9 @@ export default function MainApp() {
     } else if (phase === 'next') {
       // Immediately transition to avoid re-triggering
       const newCount = autoSessionCount + 1;
+      console.log(
+        `[auto/ai] session finished: count ${autoSessionCount} -> ${newCount}, target ${autoSessionTarget}, ${newCount < autoSessionTarget ? 'starting another session' : 'complete'}`,
+      );
 
       if (newCount < autoSessionTarget) {
         // Reset for next session
@@ -386,6 +421,7 @@ export default function MainApp() {
     isAIMode,
     phase,
     blockIdx,
+    auditFinishedAtBlock,
     autoSessionCount,
     autoSessionTarget,
     runRef,
@@ -875,6 +911,8 @@ export default function MainApp() {
         score: pctLast,
         hits: lastBlock?.k || 0,
         trials: lastBlock?.n || 0,
+        totalHits: totals?.k ?? 0,     // "Totals so far" line on the score screen
+        totalTrials: totals?.n ?? 0,
         isSessionComplete,
         needsAudit,
       };
@@ -1110,6 +1148,11 @@ export default function MainApp() {
     const completedBlockIdx =
       trialRunnerRefs.blockIdxToPersistRef.current;
     const completedBlockNum = completedBlockIdx + 1;
+    // Continue stays disabled until the audit bits have come back and been saved
+    // #ai sessions skip the gate while C.AI_MODE_WAIT_FOR_AUDIT is false (bisecting the agent
+    // page-loss problem); humans and #auto always wait.
+    const auditDone =
+      (isAIMode && !C.AI_MODE_WAIT_FOR_AUDIT) || auditFinishedAtBlock === blockIdx;
 
     return (
       <div
@@ -1153,18 +1196,19 @@ export default function MainApp() {
 
         {/* Continue button */}
         <button
-          onClick={() => goToTargetAnnounce()}
+          onClick={() => auditDone && goToTargetAnnounce()}
+          disabled={!auditDone}
           style={{
             marginTop: 32,
             padding: '16px 32px',
             fontSize: 18,
             fontWeight: 600,
-            background: '#10b981',
+            background: auditDone ? '#10b981' : '#ccc',
             color: 'white',
             border: 'none',
             borderRadius: 8,
-            cursor: 'pointer',
-            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+            cursor: auditDone ? 'pointer' : 'not-allowed',
+            boxShadow: auditDone ? '0 4px 6px rgba(0,0,0,0.1)' : 'none',
           }}
           onMouseDown={(e) =>
             (e.currentTarget.style.transform = 'scale(0.95)')
@@ -1289,8 +1333,10 @@ export default function MainApp() {
                 return;
               }
 
-              // Cumulative data already saved in results phase — just update session count and proceed
-              setSessionCount(sessionCount + 1);
+              // Cumulative data already saved in results phase — just update session count and proceed.
+              // In #ai mode the results-phase effect has already counted this session (via
+              // onHistoryUpdated), so adding 1 here would double count: session 2 was stamped 3.
+              if (!isAIMode && !isAutoMode) setSessionCount(sessionCount + 1);
               goToSummary();
             } catch (e) {
               console.warn('Post survey save error:', e);
@@ -1333,6 +1379,11 @@ export default function MainApp() {
           )
         : '50.0';
 
+    const cumHr = parseFloat(cumSubjectHitRate);
+    const cumColor = cumHr > 50 ? '#15803d' : cumHr < 50 ? '#b45309' : '#6b7280';
+    const cumBg = cumHr > 50 ? '#dcfce7' : cumHr < 50 ? '#fff7ed' : '#f3f4f6';
+    const cumBorder = cumHr > 50 ? '#86efac' : cumHr < 50 ? '#fed7aa' : '#e5e7eb';
+
     const sessionNumber = sessionCount + 1;
     const sessionsRemain = sessionNumber < C.TARGET_SESSIONS;
 
@@ -1352,21 +1403,16 @@ export default function MainApp() {
           style={{
             padding: '28px 32px',
             borderRadius: 16,
+            boxSizing: 'border-box',
+            minHeight: 156,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
             background: heroBg,
             border: `2px solid ${heroBorder}`,
             marginBottom: 20,
           }}
         >
-          <div
-            style={{
-              fontSize: 13,
-              color: '#6b7280',
-              marginBottom: 4,
-              letterSpacing: '0.05em',
-            }}
-          >
-            TARGET: EXCEED 50%
-          </div>
           <div
             style={{
               fontSize: 72,
@@ -1384,28 +1430,40 @@ export default function MainApp() {
           </div>
         </div>
 
+        <h1 style={{ marginTop: 40 }}>
+          Your Average Across {sessionNumber} Session
+          {sessionNumber !== 1 ? 's' : ''}:
+        </h1>
+
         <div
           style={{
-            padding: 20,
-            background: '#f8fafc',
-            borderRadius: 12,
-            border: '1px solid #e2e8f0',
-            marginBottom: 16,
-            textAlign: 'left',
+            padding: '28px 32px',
+            borderRadius: 16,
+            boxSizing: 'border-box',
+            minHeight: 156,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            background: cumBg,
+            border: `2px solid ${cumBorder}`,
+            marginBottom: 20,
           }}
         >
-          <p
+          <div
             style={{
-              fontSize: 15,
-              color: '#374151',
-              marginBottom: 0,
+              fontSize: 72,
+              fontWeight: 900,
+              color: cumColor,
+              lineHeight: 1,
+              marginBottom: 6,
             }}
           >
-            <strong>
-              Your average across all completed sessions:
-            </strong>{' '}
             {cumSubjectHitRate}%
-          </p>
+          </div>
+          <div style={{ fontSize: 14, color: '#6b7280' }}>
+            {(pastSubjectHits + totals.k).toLocaleString()} hits out of{' '}
+            {cumTrials.toLocaleString()} trials
+          </div>
         </div>
 
         <div
@@ -1428,7 +1486,7 @@ export default function MainApp() {
           >
             {sessionsRemain
               ? `Session ${sessionNumber} of ${C.TARGET_SESSIONS} complete`
-              : `Thank you for completing ${C.TARGET_SESSIONS} sessions`}
+              : `Thank you for completing ${sessionNumber} session${sessionNumber !== 1 ? 's' : ''}`}
           </p>
         </div>
 
@@ -1451,7 +1509,7 @@ export default function MainApp() {
             }}
           >
             <strong>A note on the score:</strong> The percentage is
-            just a focusing target, not what we're measuring. We're
+            just part of the focusing task, not what we're measuring. We're
             looking at the underlying patterns in how the random
             numbers were generated during your session, which a simple
             hit rate doesn't reveal. A score below 50% is just as
@@ -1630,7 +1688,11 @@ export default function MainApp() {
             </p>
             <p style={{ marginBottom: 0 }}>
               Principal Investigator: {PI_NAME}, Ludwig-Maximilians-Universität
-              München. Ethics committee reference: {ETHICS_REFERENCE}.
+              München
+              <br />
+              Researcher: {RESEARCHER_NAME}
+              <br />
+              Ethics approval: {ETHICS_REFERENCE}
             </p>
           </div>
         </div>
@@ -1661,7 +1723,7 @@ export default function MainApp() {
           <h3>
             {sessionsRemain
               ? `${sessionCount} Session${sessionCount !== 1 ? 's' : ''} Complete — ${C.TARGET_SESSIONS - sessionCount} more to go`
-              : `All ${C.TARGET_SESSIONS} Sessions Complete`}
+              : `${sessionCount} Sessions Complete`}
           </h3>
           <p>
             Thank you for participating in this research on temporal

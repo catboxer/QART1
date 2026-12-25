@@ -117,6 +117,13 @@ export function useSessionPersistence({
           timestamp: now.toISOString(),
           session_type: isAutoMode ? 'baseline' : isAIMode ? 'ai_agent' : 'human',
           app_version: C.APP_VERSION,
+          // Between-block pacing: 'human' (gaps drawn from real human gaps) or 'fixed' (original
+          // timers). Humans are neither; null. #ai sets window.__QART_PACING__ from ai-config.js.
+          pacing: isAutoMode
+            ? (C.AUTO_MODE_HUMAN_PACE ? 'human' : 'fixed')
+            : isAIMode
+              ? (window.__QART_PACING__ || null)
+              : null,
           day_bucket,
           user_agent,
           connection_type,
@@ -259,27 +266,33 @@ export function useSessionPersistence({
     savedCompletionRef.current = true;
 
     if (participantHash) {
-      if (runRef && allRawBitsRef.current.length === C.BLOCKS_TOTAL) {
-        // Save aggregates (hurst_subject/hurst_demon/raw_bits_b64) now, so this
-        // session is "usable" for the next session's cumulative history even
-        // if the participant never completes the post-survey.
-        saveSessionAggregates().catch(console.error);
-        markSessionCompleted(runRef).catch(console.error);
-      }
+      // Only a session that ran every block counts as a session. A session cut short
+      // (e.g. the random-number source went down) is still saved on its own record
+      // (exitedEarly), but must not add to the participant's session count or totals.
+      const isFullSession = !!runRef && allRawBitsRef.current.length === C.BLOCKS_TOTAL;
 
-      // Participant profile: scalars only — no growing arrays
-      recordSessionCompletedOnProfile(participantHash, {
-        sessionType: isAutoMode ? 'baseline' : isAIMode ? 'ai' : 'human',
-        // Only written when this session's consent gave an answer (returning
-        // participants skip consent, so their earlier answer must not be overwritten).
-        emailOptIn:
-          emailPlaintext && typeof emailOptInRef?.current === 'boolean'
-            ? emailOptInRef.current
-            : undefined,
-        isNewProfile: !participantProfile,
-        hits: totals.k,
-        trials: totals.n,
-      }).catch((err) => console.error('Profile save failed:', err));
+      if (isFullSession) {
+        // The session summary (aggregates) is already saved when the last block ends
+        // (fetching effect in useTrialRunner) and again after the post-survey, so it is
+        // not repeated here. The `completed` flag IS set here: for human participants
+        // nothing else sets it until the post-survey is submitted, and someone who stops
+        // before the wrap-up questions has still completed every block.
+        markSessionCompleted(runRef).catch(console.error);
+
+        // Participant profile: scalars only — no growing arrays
+        recordSessionCompletedOnProfile(participantHash, {
+          sessionType: isAutoMode ? 'baseline' : isAIMode ? 'ai' : 'human',
+          // Only written when this session's consent gave an answer (returning
+          // participants skip consent, so their earlier answer must not be overwritten).
+          emailOptIn:
+            emailPlaintext && typeof emailOptInRef?.current === 'boolean'
+              ? emailOptInRef.current
+              : undefined,
+          isNewProfile: !participantProfile,
+          hits: totals.k,
+          trials: totals.n,
+        }).catch((err) => console.error('Profile save failed:', err));
+      }
 
       // Private linkage record: plaintext email, stored separately from research data
       if (emailPlaintext) {

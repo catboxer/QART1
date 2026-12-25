@@ -149,9 +149,11 @@ export async function fetchQRNGBits(nBits, retries = 3, validateGhost = false) {
         const chunk = Math.min(MAX_CHUNK, remaining);
 
         const skipParam =
-          endpoint !== 'quantis' && outshiftDailyLimited
-            ? '&skipOutshift=1'
-            : '';
+          endpoint === 'quantis'
+            ? '&fallback=lfdr' // Quantis down -> LFDR; source is recorded per block
+            : outshiftDailyLimited
+              ? '&skipOutshift=1'
+              : '';
         const response = await fetch(`/.netlify/functions/${endpoint}?n=${chunk}${skipParam}`);
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`);

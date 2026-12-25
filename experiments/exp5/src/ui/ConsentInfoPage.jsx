@@ -6,7 +6,7 @@ export const CONSENT_VERSION = 'STUDY_2_CONSENT_V3_2026-12-05';
 
 export const PI_NAME = 'Prof. Dr. Markus A. Maier';
 const PI_EMAIL = 'markus.maier@psy.lmu.de';
-const RESEARCHER_NAME = 'Andrea Campbell';
+export const RESEARCHER_NAME = 'Andrea Campbell';
 export const CONTACT_EMAIL = 'a.campbell@lmu.de';
 export const DATA_PROTECTION_NAME = 'Prof. Dr. Nicolae Nistor';
 export const DATA_PROTECTION_EMAIL = 'datenschutz.psychologie@psy.lmu.de';
@@ -15,7 +15,8 @@ export const LMU_DPO_NAME = 'Dr. Marco Wehling';
 export const LMU_DPO_PHONE = '+49 89 2180-2414';
 export const SUPERVISORY_AUTHORITY_NAME = 'the Bavarian State Commissioner for Data Protection (Der Bayerische Landesbeauftragte für den Datenschutz)';
 export const SUPERVISORY_AUTHORITY_URL = 'https://www.datenschutz-bayern.de';
-export const ETHICS_REFERENCE = 'Pending assignment';
+export const ETHICS_REFERENCE =
+  'Approved by the Ethics Committee of the Faculty of Psychology and Education, LMU Munich, on 30 November 2026';
 // Stated in the consent text. Deliberately not C.BLOCKS_TOTAL, which is set to 5 for preview/testing.
 const CONSENT_BLOCKS = 80;
 const FIRST_SESSION_MINUTES = 25;
@@ -305,7 +306,7 @@ export default function ConsentInfoPage({
           Tel. {LMU_DPO_PHONE}
         </p>
         <p style={{ margin: '0.25rem 0' }}>
-          <strong>Ethics committee reference:</strong>{' '}
+          <strong>Ethics approval:</strong>{' '}
           {ETHICS_REFERENCE}
         </p>
       </Section>
@@ -337,10 +338,7 @@ export default function ConsentInfoPage({
 
       {/* 3. What participation involves */}
       <Section title="What participation involves">
-        <p>
-          Participation consists of five online sessions. No more than
-          ten sessions can be completed in total.
-        </p>
+        <p>Participation consists of five online sessions.</p>
         <p>
           The first session includes study questionnaires followed by
           the color intent task. The first session
@@ -363,7 +361,7 @@ export default function ConsentInfoPage({
         </p>
         <p>
           We ask you to complete all five sessions, as the study
-          depends on it. Taking part is still voluntary: you may stop
+          depends on it. Taking part is still voluntary. You may stop
           at any time.
         </p>
         <p>
@@ -547,18 +545,22 @@ export default function ConsentInfoPage({
           project oversight.
         </p>
         <p>
-          <strong>Website hosting (Netlify, USA).</strong> The study
-          website is hosted by Netlify. Netlify sees your IP address
-          and the web address you opened, and may keep them in its server
-          logs. It does not see your questionnaire answers, your email
-          address, or your participant code. Random numbers for the task
-          pass through Netlify on their way to your browser but are not
-          stored there.
+          <strong>Website hosting.</strong> The study website, the
+          database and the random number generator are all run by
+          Ludwig-Maximilians-Universität München. As with any website,
+          the server may record your IP address and the web address you
+          opened in its technical log files, which are used only to keep
+          the website running securely and are not linked to your
+          answers.
         </p>
         <p>
-          <strong>Transfers outside the EU.</strong> Transfers to Netlify
-          (USA) rely on its certification under the EU–US Data Privacy
-          Framework, with standard contractual clauses as a fallback.
+          <strong>Transfers outside the EU.</strong> Your data are stored
+          in the European Union. A member of the research team is located
+          in the United States and will download the research data for
+          analysis, using cloud-based analysis tools such as Google
+          Colab (USA). Your email address is never part of this
+          download, and these transfers are made with the safeguards
+          that data protection law requires.
         </p>
       </Section>
 
@@ -686,8 +688,8 @@ export default function ConsentInfoPage({
             checked={multiSessionAck}
             onChange={setMultiSessionAck}
           >
-            I understand that this consent covers all my study
-            sessions (no more than ten), so I will not be asked to consent again when I
+            I understand that this consent covers all five study
+            sessions, so I will not be asked to consent again when I
             return, as long as I use the same email address or user ID.
           </RequiredCheckbox>
 
@@ -697,8 +699,7 @@ export default function ConsentInfoPage({
             onChange={setDataHandlingAck}
           >
             I understand how my data are collected, stored and used,
-            as described in "How your data are handled", including
-            that my IP address goes to Netlify (USA).
+            as described in "How your data are handled".
           </RequiredCheckbox>
         </div>
 

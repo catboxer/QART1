@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import {
   saveBlockResult,
   saveBlockCommit,
@@ -61,6 +61,12 @@ export function useTrialRunner({
   const demonHitsRef = useRef(0);
   const blockAuthRef = useRef(null);
   const auditAuthRef = useRef(null);
+
+  // Block index (blockIdx at the time) of the last audit break whose audit bits have come
+  // back and been saved (or whose fetch failed). The audit screen keeps Continue disabled,
+  // and auto-mode waits, until this equals the current blockIdx, so moving on never
+  // cancels an audit that is still in flight. Same rule for human, auto and AI sessions.
+  const [auditFinishedAtBlock, setAuditFinishedAtBlock] = useState(-1);
 
   // Written once per block in the fetching effect BEFORE processTrials increments blockIdx.
   // Never re-derived from blockIdx or history lengths.
@@ -305,6 +311,12 @@ export function useTrialRunner({
     return () => { isCancelled = true; };
   }, [phase, blockIdx, processTrials, isAutoMode, isAIMode, runRef, target, saveSessionAggregates]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Clear the "audit finished" marker whenever we are not on the audit screen, so a later
+  // audit (or the next back-to-back session) always starts as not finished.
+  useEffect(() => {
+    if (phase !== 'audit') setAuditFinishedAtBlock(-1);
+  }, [phase]);
+
   // ── Audit effect ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (phase !== 'audit') return;
@@ -388,6 +400,8 @@ export function useTrialRunner({
       } catch (error) {
         console.error('❌ Audit failed:', error);
         // Don't block progression on audit failure
+      } finally {
+        if (!isCancelled) setAuditFinishedAtBlock(blockIdx);
       }
     })();
 
@@ -407,6 +421,7 @@ export function useTrialRunner({
   }, [blockIdx, runRef, persistMinute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
+    auditFinishedAtBlock,
     refs: {
       blockIdxToPersistRef,
       blockAuthRef,

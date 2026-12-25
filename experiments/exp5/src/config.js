@@ -15,7 +15,7 @@ config.experiments = {
     EXPERIMENT_ID: 'hurst_exp5_v1',
     VISUAL_HZ: 5, // 5 Hz pulse frequency for loading screen
     REST_MS: 2500, // 2.5 s breather
-    BLOCKS_TOTAL: 5, // TEMP-PREVIEW (was 80): 80 blocks of focus → fetch → results. REVERT BEFORE REAL USE
+    BLOCKS_TOTAL: 80, // 80 blocks of focus → fetch → results
 
     // ── Bit stream size ───────────────────────────────────────────────────────
     // Change TRIALS_PER_BLOCK here — BITS_PER_BLOCK is derived automatically below.
@@ -30,7 +30,7 @@ config.experiments = {
     PARTICIPANT_COLLECTION: 'experiment5_participants',
     EMAIL_LOOKUP_COLLECTION: 'experiment5_email_lookup',
     // Audit configuration (NIST SP 800-22 Randomness Testing)
-    AUDIT_EVERY_N_BLOCKS: 3, // TEMP-PREVIEW (was 10): Run audit break every N blocks. REVERT BEFORE REAL USE
+    AUDIT_EVERY_N_BLOCKS: 10, // Run audit break every N blocks
     AUDIT_BITS_PER_BREAK: 1000, // Fetch 1000 bits for RNG quality test during audit
     // NIST tests run during audit:
     // 1. Frequency (Monobit) Test - checks proportion of 0s vs 1s (p ≥ 0.01 to pass)
@@ -44,9 +44,16 @@ config.experiments = {
     // (every AUDIT_EVERY_N_BLOCKS blocks).
     TARGET_ASSIGNMENT: 'per_session',
 
-    AUTO_MODE_SESSIONS: 5, // Number of automated baseline sessions to run (access via #auto URL)
+    AUTO_MODE_SESSIONS: 1, // Number of automated baseline sessions per launch (access via #auto URL). 1 per launch: run run-baseline-loop.sh N for N sessions, each in a fresh browser (own participant_id)
     AUTO_MODE_REST_MS: 1000, // 1 second auto-continue delay between blocks in auto-mode
-    AI_MODE_SESSIONS: 5, // Number of AI agent sessions to run (access via #ai URL)
+    // Space #auto baseline blocks like a human: each block's wait before the fetch is drawn
+    // from real human gaps (src/lib/humanPaceGaps.json). Set false for the old fixed timers.
+    AUTO_MODE_HUMAN_PACE: true,
+    // Part of a human gap that is the fetch itself (not waiting); subtracted from the drawn gap.
+    AUTO_MODE_FETCH_ALLOWANCE_MS: 700,
+    AI_MODE_SESSIONS: 1, // Number of AI agent sessions to run per launch (access via #ai URL). TEST: 1 per launch, like exp5-prescreen
+    // false: #ai sessions do not wait for the audit bits before Continue (the old behaviour). TEST setting.
+    AI_MODE_WAIT_FOR_AUDIT: true,
   },
 };
 
