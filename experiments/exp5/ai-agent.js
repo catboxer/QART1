@@ -7,7 +7,7 @@ const OpenAI = require('openai');
 const aiConfig = require('./ai-config.js');
 const nodeCrypto = require('crypto');
 // 'fixed' | 'human' | 'ai' (see ai-config.js). Saved on each session doc as `pacing`.
-const PACING = aiConfig.AI_MODE_PACING || (aiConfig.AI_MODE_HUMAN_PACE ? 'human' : 'fixed');
+const PACING = aiConfig.AI_MODE_PACING || 'fixed';
 
 // 'ai' pacing: once a button is loaded and enabled, the AI is asked. It answers "PRESS IN N MS"
 // (0 = now). The press happens when its reply arrives plus the extra delay it named

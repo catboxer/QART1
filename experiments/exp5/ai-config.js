@@ -15,7 +15,5 @@ module.exports = {
   //             arrives plus any extra delay it named (its own response time is part of the gap).
   // Saved on each session doc as `pacing` ('fixed' | 'human' | 'ai').
   AI_MODE_PACING: 'ai',
-  // Older switch, used only if AI_MODE_PACING is not set: true = 'human', false = 'fixed'.
-  AI_MODE_HUMAN_PACE: true,
   EXPERIMENT_URL: 'http://localhost:8888/exp5/#ai' // production: 'https://experiments.whatthequark.com/exp5/#ai'
 };

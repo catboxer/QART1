@@ -43,8 +43,8 @@ What the app does show participants:
 ## Configuration (`src/config.js`, `pkConfig`)
 
 ```
-EXPERIMENT_ID:              hurst_exp5_v1
-APP_VERSION:                exp5.1
+EXPERIMENT_ID:              STUDY2
+APP_VERSION:                STUDY2a
 QRNG_SOURCE:                qrng-race
 TRIALS_PER_BLOCK:           150   — per stream
 BITS_PER_BLOCK:             301   — 1 + 2 × TRIALS_PER_BLOCK (derived)

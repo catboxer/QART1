@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import LmuLogo from './LmuLogo.jsx';
 
 // Stored with each participant's record: a returning participant can skip the consent page
 // only if their stored version equals this one.
@@ -261,6 +262,7 @@ export default function ConsentInfoPage({
 
       {/* 1. Study identification */}
       <Section>
+        <LmuLogo />
         <h1 style={{ marginTop: 0, marginBottom: 4 }}>
           {FRIENDLY_TITLE}
         </h1>

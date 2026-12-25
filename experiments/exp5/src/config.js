@@ -1,7 +1,6 @@
-// App-level settings (used by App.js for the QA hash)
+// App-level settings
 export const config = {
-  QA_SECRET: 'WHAT_THE_QUARK_EXP_4',
-  APP_VERSION: 'exp5.1',
+  APP_VERSION: 'STUDY2a',
 
   // QRNG source: 'quantis' (qpsy.de via netlify/functions/quantis.js), 'qrng-race' (Outshift/LFDR/ANU), 'random-org' (Random.org), or 'crypto-test' (crypto.getRandomValues for testing)
   // Set to 'random-org' for testing to avoid using paid Outshift quota
@@ -12,7 +11,7 @@ export const config = {
 // Experiment constants grouped under experiments.pk
 config.experiments = {
   pk: {
-    EXPERIMENT_ID: 'hurst_exp5_v1',
+    EXPERIMENT_ID: 'STUDY2',
     VISUAL_HZ: 5, // 5 Hz pulse frequency for loading screen
     REST_MS: 2500, // 2.5 s breather
     BLOCKS_TOTAL: 80, // 80 blocks of focus → fetch → results
@@ -26,7 +25,7 @@ config.experiments = {
     PRESCREEN_COLLECTION: 'experiment5_responses',
     // Multi-session accumulation
     TARGET_SESSIONS: 5, // what participants are asked to do; session 5 shows the completion message. Primary analysis: first 5.
-    MAX_SESSIONS_FOR_ANALYSIS: 10, // hard cap, not advertised in the app: no further sessions once this many are completed
+    MAX_SESSIONS_FOR_ANALYSIS: 20, // hard cap, not advertised in the app: no further sessions once this many are completed
     PARTICIPANT_COLLECTION: 'experiment5_participants',
     EMAIL_LOOKUP_COLLECTION: 'experiment5_email_lookup',
     // Audit configuration (NIST SP 800-22 Randomness Testing)
@@ -38,11 +37,7 @@ config.experiments = {
     // 3. Longest Run Test - checks max consecutive 1s (p ≥ 0.01 to pass)
     // Reference: NIST SP 800-22 Rev. 1a (https://csrc.nist.gov/publications/detail/sp/800-22/rev-1a/final)
 
-    // Target color assignment: 'per_session' assigns one target at session start
-    // and holds it for all 80 blocks (no re-randomization at audit breaks).
-    // 'per_audit' (legacy) re-randomizes the target after every audit break
-    // (every AUDIT_EVERY_N_BLOCKS blocks).
-    TARGET_ASSIGNMENT: 'per_session',
+    // The target colour is drawn once at session start and held for all 80 blocks.
 
     AUTO_MODE_SESSIONS: 1, // Number of automated baseline sessions per launch (access via #auto URL). 1 per launch: run run-baseline-loop.sh N for N sessions, each in a fresh browser (own participant_id)
     AUTO_MODE_REST_MS: 1000, // 1 second auto-continue delay between blocks in auto-mode

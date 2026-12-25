@@ -27,7 +27,7 @@ import {
  *
  * @param {{
  *   C,
- *   phase, target, setTarget,
+ *   phase, target,
  *   isAutoMode, isAIMode,
  *   goToScore, goToResults,
  *   runRef,
@@ -42,7 +42,7 @@ import {
  */
 export function useTrialRunner({
   C,
-  phase, target, setTarget,
+  phase, target,
   isAutoMode, isAIMode,
   goToScore, goToResults,
   runRef,
@@ -325,7 +325,7 @@ export function useTrialRunner({
 
     (async () => {
       try {
-        const auditData = await fetchQRNGBits(C.AUDIT_BITS_PER_BREAK, 3, false);
+        const auditData = await fetchQRNGBits(C.AUDIT_BITS_PER_BREAK);
         if (isCancelled) return;
 
         auditAuthRef.current = {
@@ -389,13 +389,6 @@ export function useTrialRunner({
           if (!isRandom) {
             await recordAuditFailure(runRef, blockIdx);
           }
-        }
-
-        // Randomize target for the next set of blocks — unless the target
-        // is fixed for the whole session (C.TARGET_ASSIGNMENT === 'per_session')
-        if (C.TARGET_ASSIGNMENT !== 'per_session') {
-          const randomByte = crypto.getRandomValues(new Uint8Array(1))[0];
-          setTarget(randomByte & 1 ? 'BLUE' : 'ORANGE');
         }
       } catch (error) {
         console.error('❌ Audit failed:', error);

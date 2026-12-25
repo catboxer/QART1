@@ -1,55 +1,24 @@
 #!/usr/bin/env node
-// Regression test: verify exp5 hurstApprox + splitBlockBits match frozen pilot data.
-// Functions are inlined verbatim from src/stats/coherence.js and src/lib/trialBlock.js
-// to avoid CJS/ESM import issues.
+// Regression test: verify exp5 hurstApprox + splitBlockBits match frozen Exp4 data.
+// Usage: node regression-test-hurst.mjs [path/to/Frozen_Blocks.csv]
 
-import { readFileSync } from 'fs';
+import { readFileSync, cpSync, mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, dirname } from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
 
-// ---- Verbatim from src/stats/coherence.js ----
-function cumulativeRange(bits) {
-  let pos = 0, minPos = 0, maxPos = 0;
-  for (const b of bits) {
-    pos += b ? 1 : -1;
-    if (pos < minPos) minPos = pos;
-    if (pos > maxPos) maxPos = pos;
-  }
-  return maxPos - minPos;
-}
-
-function hurstApprox(bits) {
-  const n = bits.length;
-  if (n < 20) return 0.5;
-  const x = bits.map((b) => (b ? 1 : -1));
-  const mean = x.reduce((a, b) => a + b, 0) / n;
-  let y = 0, minY = 0, maxY = 0, s2 = 0;
-  for (let i = 0; i < n; i++) {
-    const d = x[i] - mean;
-    y += d;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-    s2 += d * d;
-  }
-  const R = maxY - minY;
-  const S = Math.sqrt(s2 / n) || 1;
-  return Math.max(0, Math.min(1, Math.log(R / S || 1) / Math.log(n)));
-}
-
-// ---- Verbatim from src/lib/trialBlock.js ----
-function splitBlockBits(rawBitString, trialsPerBlock) {
-  const n = trialsPerBlock;
-  const assignmentBit = parseInt(rawBitString[0], 10);
-  const subjectGetsFirstHalf = assignmentBit === 1;
-  const halfA = rawBitString.slice(1, 1 + n);
-  const halfB = rawBitString.slice(1 + n, 1 + 2 * n);
-  const subjectStr = subjectGetsFirstHalf ? halfA : halfB;
-  const demonStr   = subjectGetsFirstHalf ? halfB : halfA;
-  const parsedSubjectBits = Array.from(subjectStr, (c) => parseInt(c, 10));
-  const parsedDemonBits   = Array.from(demonStr,   (c) => parseInt(c, 10));
-  return { assignmentBit, subjectGetsFirstHalf, parsedSubjectBits, parsedDemonBits };
-}
+// Imports the REAL src/stats and src/lib code, so this test can't drift from the app.
+// src/ is plain browser-style ES modules (no "type": "module"), which Node would treat as
+// CommonJS, so copy the two folders to a temp dir marked as ESM and import from there.
+const here = dirname(fileURLToPath(import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), 'exp5-regression-'));
+for (const dir of ['stats', 'lib']) cpSync(join(here, 'src', dir), join(tmp, dir), { recursive: true });
+writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
+const { hurstApprox, cumulativeRange } = await import(pathToFileURL(join(tmp, 'stats', 'coherence.js')));
+const { splitBlockBits } = await import(pathToFileURL(join(tmp, 'lib', 'trialBlock.js')));
 
 // ---- CSV parsing ----
-const CSV_PATH = './notebooks/Frozen_Blocks_2026-02-10_195735.csv';
+const CSV_PATH = process.argv[2] || join(here, '../exp4/notebooks/Frozen_Blocks_2026-02-10_195735.csv');
 const TOLERANCE = 1e-12;
 const MAX_ROWS = 99999;
 

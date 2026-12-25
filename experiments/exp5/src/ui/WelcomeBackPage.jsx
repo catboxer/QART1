@@ -1,4 +1,5 @@
 import React from 'react';
+import LmuLogo from './LmuLogo.jsx';
 import {
   CONTACT_EMAIL,
   FRIENDLY_TITLE,
@@ -12,6 +13,7 @@ import {
 export default function WelcomeBackPage({ onContinue, busy = false }) {
   return (
     <div className="App" style={{ textAlign: 'center', maxWidth: 560 }}>
+      <LmuLogo align="center" />
       <h1 style={{ marginTop: 0 }}>Welcome back</h1>
       <p style={{ fontSize: 15, color: 'var(--muted)', marginTop: -8 }}>
         {FRIENDLY_TITLE}

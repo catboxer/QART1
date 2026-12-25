@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CONTACT_EMAIL, FRIENDLY_TITLE } from './ConsentInfoPage.jsx';
 import { looksLikeUserId } from '../lib/userId.js';
+import LmuLogo from './LmuLogo.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,6 +42,7 @@ export default function ReturningParticipantGate({ onNew, onLookup }) {
 
   return (
     <div className="App" style={{ textAlign: 'center', maxWidth: 520 }}>
+      <LmuLogo align="center" />
       {step === 'ask' ? (
         <h1 style={{ marginTop: 0 }}>{FRIENDLY_TITLE}</h1>
       ) : (
