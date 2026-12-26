@@ -1,6 +1,6 @@
 // experiments/exp3/ai-agent.js
 // AI Agent for consciousness experiment
-// Maintains persistent GPT-4o-mini conversation throughout session
+// Maintains persistent model conversation (model set in ai-config.js) throughout session
 
 const puppeteer = require('puppeteer');
 const OpenAI = require('openai');
@@ -62,6 +62,59 @@ if (!OPENAI_API_KEY) {
 // than 30 s in the data therefore means a stalled call, not the AI's choice.
 const openai = new OpenAI({ apiKey: OPENAI_API_KEY, timeout: 30000, maxRetries: 2 });
 
+const MODEL = aiConfig.AI_MODEL || 'gpt-6-luna';
+const REASONING_EFFORT = aiConfig.AI_REASONING_EFFORT || null; // null = API default
+// gpt-6-luna reasons internally and the hidden reasoning counts against max_completion_tokens
+// (tested 2026-12-25: caps of 20 and 50 gave EMPTY replies, 100 worked with ~55-70 reasoning tokens).
+// The replies themselves stay short; this is only the ceiling, so it is set well above what is needed.
+const MIN_COMPLETION_TOKENS = 1000;
+
+// What produced this session, saved on the session doc as `ai_agent_info` (the app reads
+// window.__QART_AI__). `returned_models` / `system_fingerprints` are what the API says actually
+// answered (an alias like 'gpt-4o-mini' can point to different snapshots over time).
+let AGENT_COMMIT = null;
+try {
+  const { execSync } = require('child_process');
+  const opts = { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] };
+  AGENT_COMMIT = execSync('git rev-parse --short HEAD', opts).toString().trim();
+  if (execSync('git status --porcelain -- ai-agent.js ai-config.js', opts).toString().trim()) AGENT_COMMIT += '+uncommitted';
+} catch (e) { /* not a git checkout: leave null */ }
+const AI_INFO = {
+  requested_model: MODEL,
+  returned_models: [],
+  system_fingerprints: [],
+  request_ids: [], // one x-request-id per model call, so OpenAI can look up a specific call
+  temperature: 'api_default', // not set in the calls
+  max_completion_tokens: MIN_COMPLETION_TOKENS, // ceiling incl. hidden reasoning
+  reasoning_effort: REASONING_EFFORT || 'api_default',
+  memory_window_messages: 12, // keep equal to SEND_HISTORY_LENGTH below
+  pacing: PACING,
+  agent_commit: AGENT_COMMIT,
+  node_version: process.version,
+  openai_sdk_version: (() => { try { return require('fs').existsSync(require.resolve('openai')) ? JSON.parse(require('fs').readFileSync(require('path').join(require('path').dirname(require.resolve('openai')), 'package.json'), 'utf8')).version : null; } catch (e) { return null; } })(),
+};
+// Every model call goes through here so its returned model name, fingerprint and request id are kept.
+async function createChat(params) {
+  const { data, response } = await openai.chat.completions.create(
+    REASONING_EFFORT ? { ...params, reasoning_effort: REASONING_EFFORT } : params
+  ).withResponse();
+  noteModelReply(data, response.headers.get('x-request-id'));
+  return data;
+}
+let aiPage = null; // set once the browser page exists
+async function pushAIInfo() {
+  if (!aiPage) return;
+  try { await aiPage.evaluate((info) => { window.__QART_AI__ = info; }, AI_INFO); } catch (e) { /* page navigating: next reply pushes again */ }
+}
+// Call after every model reply.
+function noteModelReply(resp, requestId) {
+  let changed = false;
+  if (requestId) { AI_INFO.request_ids.push(requestId); changed = true; }
+  if (resp && resp.model && !AI_INFO.returned_models.includes(resp.model)) { AI_INFO.returned_models.push(resp.model); changed = true; }
+  if (resp && resp.system_fingerprint && !AI_INFO.system_fingerprints.includes(resp.system_fingerprint)) { AI_INFO.system_fingerprints.push(resp.system_fingerprint); changed = true; }
+  if (changed) pushAIInfo();
+}
+
 // Standing instructions, sent as the first message of EVERY call (they never drop out of the
 // window). Set after the onboarding text is read, and extended once the target is known.
 let PINNED_INSTRUCTIONS = null;
@@ -71,11 +124,12 @@ async function callOpenAIWithRetry(messages, maxTokens, maxRetries = 5) {
   if (PINNED_INSTRUCTIONS) messages = [{ role: 'system', content: PINNED_INSTRUCTIONS }, ...messages];
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      return await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        max_tokens: maxTokens,
+      const resp = await createChat({
+        model: MODEL,
+        max_completion_tokens: Math.max(maxTokens, MIN_COMPLETION_TOKENS),
         messages: messages
       });
+      return resp;
     } catch (error) {
       // Check if it's a rate limit error
       if (error.status === 429 && attempt < maxRetries) {
@@ -141,7 +195,8 @@ async function runAISession() {
 
   // Tell the app which pacing this session uses, so it is saved on the session doc.
   console.log(`⏱️ Pacing mode: ${PACING}`);
-  await page.evaluateOnNewDocument((p) => { window.__QART_PACING__ = p; }, PACING);
+  await page.evaluateOnNewDocument((p, info) => { window.__QART_PACING__ = p; window.__QART_AI__ = info; }, PACING, AI_INFO);
+  aiPage = page;
   await page.goto(EXPERIMENT_URL);
 
   console.log('✅ Browser launched, navigating to experiment');
@@ -199,11 +254,11 @@ ${onboardingInstructions}
 
 Respond with a brief acknowledgment that you understand the critical moment is immediately before and as you click "I'm Ready", while the quantum data is retrieved and your target color fills the screen - that's when to focus all intention.`;
 
-    console.log('🤖 Sending onboarding instructions to GPT-4o-mini...');
+    console.log(`🤖 Sending onboarding instructions to ${MODEL}...`);
 
-    const onboardingResponse = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      max_tokens: 100,
+    const onboardingResponse = await createChat({
+      model: MODEL,
+      max_completion_tokens: MIN_COMPLETION_TOKENS,
       messages: [{ role: 'user', content: instructionsPrompt }]
     });
 
@@ -305,9 +360,9 @@ Respond with a brief acknowledgment that you understand the critical moment is i
     // Acknowledge target to AI
     const targetPrompt = `Your target color is ${targetFromScreen}. This is what you need to focus on during the quantum data fetches. Acknowledge your target.`;
 
-    const targetResponse = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      max_tokens: 50,
+    const targetResponse = await createChat({
+      model: MODEL,
+      max_completion_tokens: MIN_COMPLETION_TOKENS,
       messages: [...conversationHistory, { role: 'user', content: targetPrompt }]
     });
 
@@ -603,7 +658,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
       // expState.phase === 'done' is set by the React render; AI-mode shows the form for the agent to fill
       if (screenState.expState?.phase === 'done' && !donePhaseHandled) {
         donePhaseHandled = true;
-        console.log('\n📝 Post-session questionnaire detected — asking GPT-4o-mini for answers...');
+        console.log(`\n📝 Post-session questionnaire detected — asking ${MODEL} for answers...`);
         lastActivityTime = Date.now();
 
         const donePrompt = `The session is complete. Target was ${target}.
@@ -635,7 +690,7 @@ Please answer these post-session questions based on your experience during this 
             200
           );
           const responseText = doneResponse.choices[0].message.content;
-          console.log(`🤖 GPT-4o-mini post-session answers:\n${responseText}\n`);
+          console.log(`🤖 ${MODEL} post-session answers:\n${responseText}\n`);
 
           conversationHistory.push({ role: 'user', content: donePrompt });
           conversationHistory.push({ role: 'assistant', content: responseText });

@@ -93,7 +93,7 @@ https://<your-site>/exp5/?src=email
 
 ## AI Agent Mode (`#ai`)
 
-Opening the app with the `#ai` hash enables AI-agent mode, driven by `ai-agent.js` (Puppeteer + `gpt-4o-mini`, run locally via `run-ai.sh`).
+Opening the app with the `#ai` hash enables AI-agent mode, driven by `ai-agent.js` (Puppeteer + the model set in `ai-config.js`, currently `gpt-6-luna`, run locally via `run-ai.sh`).
 
 AI mode is **not a baseline control**. It tests whether a language model interacting with the interface produces detectable structure in the quantum sequences. Session type is recorded as `ai_agent`. Baseline sessions (`#auto`) are recorded as `baseline`, and humans as `human`.
 

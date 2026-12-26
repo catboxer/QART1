@@ -119,6 +119,8 @@ export function useSessionPersistence({
           app_version: C.APP_VERSION,
           // Between-block pacing: 'human' (gaps drawn from real human gaps) or 'fixed' (original
           // timers). Humans are neither; null. #ai sets window.__QART_PACING__ from ai-config.js.
+          // #ai: which model/agent produced the session (set by ai-agent.js); null otherwise.
+          ai_agent_info: isAIMode ? (window.__QART_AI__ || null) : null,
           pacing: isAutoMode
             ? (C.AUTO_MODE_HUMAN_PACE ? 'human' : 'fixed')
             : isAIMode
@@ -195,6 +197,8 @@ export function useSessionPersistence({
         {
           block_count_actual: deltaHurstHistory.length,
           blocks_expected: C.BLOCKS_TOTAL,
+          // Re-saved here so the model names the API returned during the session are included.
+          ...(isAIMode && window.__QART_AI__ ? { ai_agent_info: window.__QART_AI__ } : {}),
           qrng_provider: qrngProviderRef.current,
           qrng_provider_sequence: rleEncode(qrngProviderSeqRef.current),
           aggregates: {
