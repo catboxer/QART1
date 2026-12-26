@@ -65,3 +65,6 @@ payment-codes*.csv
 # Private planning/security notes -- never commit (repo is public)
 experiments/exp5/LMU_MIGRATION_SECURITY_PLAN.md
 experiments/*/*SECURITY*.md
+
+# All markdown files -- kept local only (repo is public). Already-tracked .md files stay tracked.
+*.md

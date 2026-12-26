@@ -7,7 +7,7 @@ import {
   saveLinkageRecord,
 } from '../lib/database.js';
 import { packBitsToBase64, unpackBitsFromBase64 } from '../lib/rawBitsCodec.js';
-import { normalCdf } from '../stats/index.js';
+import { normalCdf } from '../stats.js';
 import { getReferralSource } from '../lib/referralSource.js';
 
 // Linear regression of ys ~ index; returns slope + two-tailed p-value.
@@ -47,32 +47,33 @@ function rleEncode(arr) {
  * lastPersistedBlockRef lives here (persistence concern, not trial concern).
  *
  * @param {{
- *   C,
- *   target, uid, requireUid,
+ *   C, target, uid, requireUid,
  *   participantHash, isAutoMode, isAIMode,
- *   totals, totalGhostHits,
- *   deltaHurstHistory, hurstSubjectHistory, hurstDemonHistory,
- *   allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
  *   phase, sessionCount, usableSessionCount,
- *   subjectBitsHistory, demonBitsHistory,
- *   pastH_s, pastH_d, pastBits, pastDemonBits,
- *   pastSubjectHits, pastDemonHits, pastDemonTrials,
- *   participantProfile, emailPlaintext, onHistoryUpdated,
+ *   participantProfile, emailPlaintext, emailOptInRef, onHistoryUpdated,
+ *   trial,  // the bundle from useTrialData(): totals, histories, and the provider / raw-bit refs
+ *   past,   // history carried over from earlier sessions: { pastH_s, pastH_d, pastBits,
+ *           //   pastDemonBits, pastSubjectHits, pastDemonHits, pastDemonTrials }
  * }} options
  */
 export function useSessionPersistence({
-  C,
-  target, uid, requireUid,
+  C, target, uid, requireUid,
   participantHash, isAutoMode, isAIMode,
-  totals, totalGhostHits,
-  deltaHurstHistory, hurstSubjectHistory, hurstDemonHistory,
-  allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
   phase, sessionCount, usableSessionCount,
-  subjectBitsHistory, demonBitsHistory,
-  pastH_s, pastH_d, pastBits, pastDemonBits,
-  pastSubjectHits = 0, pastDemonHits, pastDemonTrials,
   participantProfile, emailPlaintext, emailOptInRef, onHistoryUpdated,
+  trial, past,
 }) {
+  const {
+    totals, totalGhostHits,
+    deltaHurstHistory, hurstSubjectHistory, hurstDemonHistory,
+    subjectBitsHistory, demonBitsHistory,
+    allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
+  } = trial;
+  const {
+    pastH_s, pastH_d, pastBits, pastDemonBits,
+    pastSubjectHits = 0, pastDemonHits, pastDemonTrials,
+  } = past;
+
   const [runRef, setRunRef] = useState(null);
   const ensureRunDocPromiseRef = useRef(null);
   const isCreatingDocRef = useRef(false);

@@ -8,8 +8,9 @@ export default function ScoreScreen({ lastBlock, blockIdx, completedBlockIdx, is
       ? Math.round((100 * lastBlock.k) / lastBlock.n)
       : 0;
   // Use the just-completed block index (the one that was saved, not the incremented one)
-  const completedBlockNum = completedBlockIdx + 1; // Human-readable (1-30)
-  // Show audit after blocks 5, 10, 15, 20, 25 (when completed block is 4, 9, 14, 19, 24 in 0-indexed)
+  const completedBlockNum = completedBlockIdx + 1; // Human-readable (1-based)
+  // An audit break follows every C.AUDIT_EVERY_N_BLOCKS-th block (every 10th: blocks 10, 20, ... 70),
+  // but not the last block.
   const needsAudit =
     completedBlockIdx >= 0 &&
     (completedBlockIdx + 1) % C.AUDIT_EVERY_N_BLOCKS === 0 &&

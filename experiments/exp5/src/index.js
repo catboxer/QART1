@@ -2,7 +2,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
-import reportWebVitals from './reportWebVitals';
 
 // CRITICAL SECURITY: Block Service Workers on experiment routes
 // Prevents AI agents from intercepting/rewriting network responses
@@ -87,5 +86,3 @@ root.render(
     <App />
   </React.StrictMode>
 );
-
-reportWebVitals();

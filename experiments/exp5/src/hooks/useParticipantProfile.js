@@ -60,9 +60,8 @@ async function resolveProfile(emailClean, userIdClean = '') {
  *
  * requireUid() — async; throws if auth fails (use before Firestore writes).
  *
- * @param {{ C }} options
  */
-export function useParticipantProfile({ C }) {
+export function useParticipantProfile() {
   const [userReady, setUserReady] = useState(false);
   const [checkedReturning, setCheckedReturning] = useState(false);
   const [uid, setUid] = useState(null);

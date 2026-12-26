@@ -1,6 +1,6 @@
 import React from 'react';
 import { pkConfig as C } from '../config.js';
-import { FRIENDLY_TITLE } from '../ui/ConsentInfoPage.jsx';
+import { FRIENDLY_TITLE } from '../studyInfo.js';
 
 export default function OnboardingScreen({ runRef, isAutoMode, isAIMode, target, uid, ensureRunDoc, setblockIdx, goToRest, autoSessionCount, autoSessionTarget, setAutoSessionTarget }) {
   const canContinue = !!runRef; // Live mode - no tapes needed

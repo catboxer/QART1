@@ -8,6 +8,7 @@ import { usePhaseRouter } from './hooks/usePhaseRouter.js';
 import { useParticipantProfile } from './hooks/useParticipantProfile.js';
 import { useSessionPersistence } from './hooks/useSessionPersistence.js';
 import { sampleHumanGapMs } from './lib/humanPace.js';
+import { useTrialData } from './hooks/useTrialData.js';
 import { useTrialRunner } from './hooks/useTrialRunner.js';
 import MaxSessionsScreen from './screens/MaxSessionsScreen.jsx';
 import PreQuestionnaireScreen from './screens/PreQuestionnaireScreen.jsx';
@@ -87,7 +88,7 @@ export default function MainApp() {
     peekParticipant,
     initAutoParticipant,
     setCumulativeHistory,
-  } = useParticipantProfile({ C });
+  } = useParticipantProfile();
 
   // ---- consent: email-contact permission (set in ConsentInfoPage.onAgree)
   // null until a consent page gives an answer this visit (returning participants skip consent,
@@ -135,11 +136,6 @@ export default function MainApp() {
     initAutoParticipant();
   }, [isAutoMode, isAIMode, profileLoading, uid, initAutoParticipant]);
 
-  const fetchTriggeredAtRef = useRef(null); // Capture when fetching was triggered (button press or auto-timer)
-  const qrngProviderRef = useRef(null); // Track QRNG provider across blocks ('mixed' if it changes)
-  const qrngProviderSeqRef = useRef([]); // Per-block provider labels, for RLE encoding at session end
-  const allRawBitsRef = useRef([]); // Full 301-bit calls per block (assignment + both halves)
-
   // ---- phase & per-minute state
   const {
     phase,
@@ -159,17 +155,16 @@ export default function MainApp() {
     goToAIComplete,
     goToMaxSessions,
   } = usePhaseRouter();
-  const [blockIdx, setblockIdx] = useState(-1);
-  const [lastBlock, setLastBlock] = useState(null);
-  const [totals, setTotals] = useState({ k: 0, n: 0 });
-  const [totalGhostHits, setTotalGhostHits] = useState(0);
-
-  // Hurst delta tracking across blocks
-  const [deltaHurstHistory, setDeltaHurstHistory] = useState([]);
-  const [hurstSubjectHistory, setHurstSubjectHistory] = useState([]);
-  const [hurstDemonHistory, setHurstDemonHistory] = useState([]);
-  const [subjectBitsHistory, setSubjectBitsHistory] = useState([]);
-  const [demonBitsHistory, setDemonBitsHistory] = useState([]);
+  // Per-session trial data (block index, totals, histories, QRNG/raw-bit refs), shared by the two hooks below.
+  const trial = useTrialData();
+  const {
+    blockIdx, setblockIdx, lastBlock, setLastBlock, totals, setTotals,
+    setTotalGhostHits,
+    deltaHurstHistory, setDeltaHurstHistory,
+    setHurstSubjectHistory, setHurstDemonHistory,
+    setSubjectBitsHistory, setDemonBitsHistory,
+    fetchTriggeredAtRef, qrngProviderRef, qrngProviderSeqRef, allRawBitsRef,
+  } = trial;
 
   // ---- session persistence: runRef creation + aggregate writes + completion bookkeeping
   const {
@@ -180,66 +175,22 @@ export default function MainApp() {
     saveSessionAggregates,
     resetCompletionFlag,
   } = useSessionPersistence({
-    C,
-    target,
-    uid,
-    requireUid,
-    participantHash,
-    isAutoMode,
-    isAIMode,
-    totals,
-    totalGhostHits,
-    deltaHurstHistory,
-    hurstSubjectHistory,
-    hurstDemonHistory,
-    allRawBitsRef,
-    qrngProviderRef,
-    qrngProviderSeqRef,
-    phase,
-    sessionCount,
-    usableSessionCount,
-    subjectBitsHistory,
-    demonBitsHistory,
-    pastH_s,
-    pastH_d,
-    pastBits,
-    pastDemonBits,
-    pastSubjectHits,
-    pastDemonHits,
-    pastDemonTrials,
-    participantProfile,
-    emailPlaintext,
-    emailOptInRef,
+    C, target, uid, requireUid,
+    participantHash, isAutoMode, isAIMode,
+    phase, sessionCount, usableSessionCount,
+    participantProfile, emailPlaintext, emailOptInRef,
     onHistoryUpdated: setCumulativeHistory,
+    trial,
+    past: { pastH_s, pastH_d, pastBits, pastDemonBits, pastSubjectHits, pastDemonHits, pastDemonTrials },
   });
 
   // ---- trial runner: refs, processTrials (internal), persistMinute (internal),
   //      fetching effect, audit effect, block-persistence effect
   const { refs: trialRunnerRefs, auditFinishedAtBlock } = useTrialRunner({
-    C,
-    phase,
-    target,
-    isAutoMode,
-    isAIMode,
-    goToScore,
-    goToResults,
-    runRef,
-    blockIdx,
-    setblockIdx,
-    setLastBlock,
-    setTotals,
-    setTotalGhostHits,
-    setDeltaHurstHistory,
-    setHurstSubjectHistory,
-    setHurstDemonHistory,
-    setSubjectBitsHistory,
-    setDemonBitsHistory,
-    saveSessionAggregates,
-    lastPersistedBlockRef,
-    fetchTriggeredAtRef,
-    allRawBitsRef,
-    qrngProviderRef,
-    qrngProviderSeqRef,
+    C, phase, target, isAutoMode, isAIMode,
+    nav: { goToScore, goToResults },
+    runRef, trial,
+    saveSessionAggregates, lastPersistedBlockRef,
   });
 
   // Human pacing for #auto: when a block's score screen appears, draw this block-to-block gap

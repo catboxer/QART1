@@ -1,7 +1,7 @@
 import React from 'react';
 import { pkConfig as C } from '../config.js';
 import LmuLogo from '../ui/LmuLogo.jsx';
-import { CONTACT_EMAIL, PI_NAME, RESEARCHER_NAME, ETHICS_REFERENCE, RETENTION_DEADLINE, LMU_DPO_PHONE } from '../ui/ConsentInfoPage.jsx';
+import { CONTACT_EMAIL, PI_NAME, RESEARCHER_NAME, ETHICS_REFERENCE, RETENTION_DEADLINE, LMU_DPO_PHONE } from '../studyInfo.js';
 
 export default function SummaryScreen({ sessionCount, emailOptInRef, participantProfile, emailPlaintext }) {
   const sessionsRemain = sessionCount < C.TARGET_SESSIONS;

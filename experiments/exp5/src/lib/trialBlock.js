@@ -1,5 +1,4 @@
-import { hurstApprox } from '../stats/coherence.js';
-import { zFromBinom, twoSidedP } from '../stats/index.js';
+import { hurstApprox, zFromBinom, twoSidedP } from '../stats.js';
 
 /**
  * Split a raw QRNG bit string into assignment, subject, and demon halves.

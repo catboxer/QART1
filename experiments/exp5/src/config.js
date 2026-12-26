@@ -2,10 +2,14 @@
 export const config = {
   APP_VERSION: 'STUDY2a',
 
-  // QRNG source: 'quantis' (qpsy.de via netlify/functions/quantis.js), 'qrng-race' (Outshift/LFDR/ANU), 'random-org' (Random.org), or 'crypto-test' (crypto.getRandomValues for testing)
-  // Set to 'random-org' for testing to avoid using paid Outshift quota
-  // Set to 'crypto-test' when out of bits during development (will still test timing attack mitigations)
-  QRNG_SOURCE: 'quantis', // 'quantis' (qpsy.de, Study 2 production, same as Study 1c), 'qrng-race', 'random-org' for testing, or 'crypto-test' for local testing
+  // QRNG source:
+  //   'quantis'    qpsy.de via netlify/functions/quantis.js. If Quantis is down the request falls back to
+  //                LFDR, and the source of every block is recorded (so far every Exp5 block used LFDR).
+  //   'qrng-race'  Outshift / LFDR / ANU.
+  //   'random-org' Random.org, for testing.
+  //   'crypto-test' crypto.getRandomValues, local testing only (no real QRNG; timing-attack
+  //                mitigations are still exercised).
+  QRNG_SOURCE: 'quantis',
 };
 
 // Experiment constants grouped under experiments.pk
@@ -46,8 +50,9 @@ config.experiments = {
     AUTO_MODE_HUMAN_PACE: true,
     // Part of a human gap that is the fetch itself (not waiting); subtracted from the drawn gap.
     AUTO_MODE_FETCH_ALLOWANCE_MS: 700,
-    AI_MODE_SESSIONS: 1, // Number of AI agent sessions to run per launch (access via #ai URL). TEST: 1 per launch, like exp5-prescreen
-    // false: #ai sessions do not wait for the audit bits before Continue (the old behaviour). TEST setting.
+    AI_MODE_SESSIONS: 1, // Number of AI agent sessions to run per launch (access via #ai URL). 1 per launch: run-ai-loop.sh N runs N sessions, each in a fresh browser
+    // true (current): #ai sessions wait for the audit bits to be saved before Continue is enabled, like humans.
+    // false: skip that wait (the old behaviour).
     AI_MODE_WAIT_FOR_AUDIT: true,
   },
 };

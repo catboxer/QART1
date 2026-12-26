@@ -4,7 +4,7 @@ import {
   CONTACT_EMAIL,
   FRIENDLY_TITLE,
   LMU_DPO_PHONE,
-} from './ConsentInfoPage.jsx';
+} from '../studyInfo.js';
 
 /**
  * Shown to a returning participant who has already consented to the current version of the

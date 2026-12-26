@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { normalizeUserId } from '../lib/userId.js';
-import { CONTACT_EMAIL, FRIENDLY_TITLE } from './ConsentInfoPage.jsx';
+import { CONTACT_EMAIL, FRIENDLY_TITLE } from '../studyInfo.js';
 
 /**
  * Shows a volunteer their new user ID once, and asks them to type it back so we know they have

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CONTACT_EMAIL, FRIENDLY_TITLE } from './ConsentInfoPage.jsx';
+import { CONTACT_EMAIL, FRIENDLY_TITLE } from '../studyInfo.js';
 import { looksLikeUserId } from '../lib/userId.js';
 import LmuLogo from './LmuLogo.jsx';
 

@@ -5,6 +5,7 @@ import {
   saveAudit,
   recordAuditFailure,
   markSessionExitedEarly,
+  saveSessionSummary,
 } from '../lib/database.js';
 import { fetchQRNGBits } from '../fetchQRNGBits.js';
 import { runNISTAudit } from '../nistTests.js';
@@ -12,7 +13,7 @@ import { splitBlockBits, computeBlockStats } from '../lib/trialBlock.js';
 import {
   zFromBinom, twoSidedP, cumulativeRange,
   hurstApprox, lag1Autocorr, shannonEntropy,
-} from '../stats/index.js';
+} from '../stats.js';
 
 /**
  * Owns all trial-execution concerns: refs, processTrials (INTERNAL),
@@ -26,34 +27,28 @@ import {
  * blockIdxToPersistRef is written ONLY here, never re-derived from blockIdx.
  *
  * @param {{
- *   C,
- *   phase, target,
- *   isAutoMode, isAIMode,
- *   goToScore, goToResults,
+ *   C, phase, target, isAutoMode, isAIMode,
+ *   nav: { goToScore, goToResults },
  *   runRef,
- *   blockIdx, setblockIdx,
- *   setLastBlock,
- *   setTotals, setTotalGhostHits,
- *   setDeltaHurstHistory, setHurstSubjectHistory,
- *   setHurstDemonHistory, setSubjectBitsHistory, setDemonBitsHistory,
+ *   trial,   // the bundle from useTrialData(): block index, totals, histories, their setters, and the
+ *            // fetchTriggeredAtRef / allRawBitsRef / qrngProviderRef / qrngProviderSeqRef refs
  *   saveSessionAggregates, lastPersistedBlockRef,
- *   fetchTriggeredAtRef, allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
  * }} options
  */
 export function useTrialRunner({
-  C,
-  phase, target,
-  isAutoMode, isAIMode,
-  goToScore, goToResults,
-  runRef,
-  blockIdx, setblockIdx,
-  setLastBlock,
-  setTotals, setTotalGhostHits,
-  setDeltaHurstHistory, setHurstSubjectHistory,
-  setHurstDemonHistory, setSubjectBitsHistory, setDemonBitsHistory,
+  C, phase, target, isAutoMode, isAIMode,
+  nav, runRef, trial,
   saveSessionAggregates, lastPersistedBlockRef,
-  fetchTriggeredAtRef, allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
 }) {
+  const { goToScore, goToResults } = nav;
+  const {
+    blockIdx, setblockIdx, setLastBlock,
+    setTotals, setTotalGhostHits,
+    setDeltaHurstHistory, setHurstSubjectHistory, setHurstDemonHistory,
+    setSubjectBitsHistory, setDemonBitsHistory,
+    fetchTriggeredAtRef, allRawBitsRef, qrngProviderRef, qrngProviderSeqRef,
+  } = trial;
+
   // ── Block-data refs ──────────────────────────────────────────────────────────
   const bitsRef      = useRef([]);
   const demonBitsRef = useRef([]);
@@ -227,6 +222,12 @@ export function useTrialRunner({
           : null,
       },
     );
+
+    // #ai: save which model answered (set by ai-agent.js) after every block, not only at the end,
+    // so a session that stops part-way still records its model, fingerprints and call ids.
+    if (isAIMode && window.__QART_AI__) {
+      await saveSessionSummary(runRef, { ai_agent_info: window.__QART_AI__ });
+    }
   }, [runRef, target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fetching effect ──────────────────────────────────────────────────────────

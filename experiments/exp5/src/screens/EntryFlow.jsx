@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { pkConfig as C } from '../config.js';
 import { saveContactPreferences, saveConsentRecord } from '../lib/database.js';
-import ConsentInfoPage, { CONSENT_VERSION } from '../ui/ConsentInfoPage.jsx';
+import ConsentInfoPage from '../ui/ConsentInfoPage.jsx';
+import { CONSENT_VERSION } from '../studyInfo.js';
 import ReturningParticipantGate from '../ui/ReturningParticipantGate.jsx';
 import WelcomeBackPage from '../ui/WelcomeBackPage.jsx';
 import UserIdScreen from '../ui/UserIdScreen.jsx';

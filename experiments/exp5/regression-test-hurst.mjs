@@ -12,9 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'url';
 // CommonJS, so copy the two folders to a temp dir marked as ESM and import from there.
 const here = dirname(fileURLToPath(import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'exp5-regression-'));
-for (const dir of ['stats', 'lib']) cpSync(join(here, 'src', dir), join(tmp, dir), { recursive: true });
+cpSync(join(here, 'src', 'stats.js'), join(tmp, 'stats.js'));
+cpSync(join(here, 'src', 'lib'), join(tmp, 'lib'), { recursive: true });
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
-const { hurstApprox, cumulativeRange } = await import(pathToFileURL(join(tmp, 'stats', 'coherence.js')));
+const { hurstApprox, cumulativeRange } = await import(pathToFileURL(join(tmp, 'stats.js')));
 const { splitBlockBits } = await import(pathToFileURL(join(tmp, 'lib', 'trialBlock.js')));
 
 // ---- CSV parsing ----
