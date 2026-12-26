@@ -3,12 +3,7 @@ import { QuestionsForm } from '../Forms.jsx';
 import { postQuestions } from '../questions.js';
 import { savePostSurvey, setUidSessionCount } from '../lib/database.js';
 
-export default function PostQuestionsScreen({ runRef, saveSessionAggregates, participantHash, sessionCount, setSessionCount, uid, isAIMode, isAutoMode, goToSummary }) {
-  // Expose phase for AI agent polling
-  if (isAIMode && typeof window !== 'undefined') {
-    window.expState = { phase: 'done' };
-  }
-
+export default function PostQuestionsScreen({ runRef, saveSessionAggregates, participantHash, sessionCount, setSessionCount, uid, goToSummary }) {
   return (
     <div style={{ position: 'relative' }}>
       <QuestionsForm
@@ -41,9 +36,8 @@ export default function PostQuestionsScreen({ runRef, saveSessionAggregates, par
             }
 
             // Cumulative data already saved in results phase — just update session count and proceed.
-            // In #ai mode the results-phase effect has already counted this session (via
-            // onHistoryUpdated), so adding 1 here would double count: session 2 was stamped 3.
-            if (!isAIMode && !isAutoMode) setSessionCount(sessionCount + 1);
+            // (Humans only: #auto and #ai never reach this screen.)
+            setSessionCount(sessionCount + 1);
             goToSummary();
           } catch (e) {
             console.warn('Post survey save error:', e);

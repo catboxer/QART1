@@ -283,9 +283,9 @@ export default function MainApp() {
           markSessionCompleted(runRef).catch(console.error);
         }
       }
-      isAIMode ? goToDone() : goToNext(); // #ai shows the wrap-up questionnaire (the agent's model answers it); #auto skips it
+      goToNext(); // #auto and #ai go straight on: neither has a wrap-up questionnaire
     } else if (
-      (phase === 'done' && isAutoMode) ||
+      (phase === 'done' && (isAutoMode || isAIMode)) ||
       phase === 'summary'
     ) {
       // Auto-mode: skip post-questionnaire; AI-mode: show questions for agent to fill
@@ -436,11 +436,11 @@ export default function MainApp() {
 
   // POST QUESTIONS (shown after results screen — scoring already saved)
   if (phase === 'done') {
-    // Auto-mode skips post-questionnaire (handled by useEffect); AI-mode renders it for the agent
-    if (isAutoMode) {
+    // #auto and #ai skip the post-questionnaire (handled by useEffect); only humans see it
+    if (isAutoMode || isAIMode) {
       return null;
     }
-    return <PostQuestionsScreen runRef={runRef} saveSessionAggregates={saveSessionAggregates} participantHash={participantHash} sessionCount={sessionCount} setSessionCount={setSessionCount} uid={uid} isAIMode={isAIMode} isAutoMode={isAutoMode} goToSummary={goToSummary} />;
+    return <PostQuestionsScreen runRef={runRef} saveSessionAggregates={saveSessionAggregates} participantHash={participantHash} sessionCount={sessionCount} setSessionCount={setSessionCount} uid={uid} goToSummary={goToSummary} />;
   }
 
   // RESULTS

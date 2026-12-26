@@ -236,6 +236,11 @@ export async function saveBlockCommit(session, blockIdx, fields) {
   });
 }
 
+/** #ai only: the model's calls (prompt, reply, timing, tokens): sessions/{id}/ai_trace/{docId} */
+export async function saveAiTrace(session, docId, entries) {
+  await setDoc(doc(session, 'ai_trace', String(docId)), { entries, saved_at: serverTimestamp() });
+}
+
 /** Randomness audit: sessions/{id}/audits/after_block_{blockIdx} */
 export async function saveAudit(session, blockIdx, fields) {
   await setDoc(doc(session, 'audits', `after_block_${blockIdx}`), fields);

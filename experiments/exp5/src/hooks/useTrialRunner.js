@@ -8,6 +8,7 @@ import {
   saveSessionSummary,
 } from '../lib/database.js';
 import { fetchQRNGBits } from '../fetchQRNGBits.js';
+import { flushAiTrace } from '../lib/aiTrace.js';
 import { runNISTAudit } from '../nistTests.js';
 import { splitBlockBits, computeBlockStats } from '../lib/trialBlock.js';
 import {
@@ -228,6 +229,7 @@ export function useTrialRunner({
     if (isAIMode && window.__QART_AI__) {
       await saveSessionSummary(runRef, { ai_agent_info: window.__QART_AI__ });
     }
+    if (isAIMode) await flushAiTrace(runRef, saveBlockIdx);
   }, [runRef, target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fetching effect ──────────────────────────────────────────────────────────

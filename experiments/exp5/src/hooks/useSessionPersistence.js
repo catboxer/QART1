@@ -9,6 +9,7 @@ import {
 import { packBitsToBase64, unpackBitsFromBase64 } from '../lib/rawBitsCodec.js';
 import { normalCdf } from '../stats.js';
 import { getReferralSource } from '../lib/referralSource.js';
+import { flushAiTrace } from '../lib/aiTrace.js';
 
 // Linear regression of ys ~ index; returns slope + two-tailed p-value.
 function linReg(ys) {
@@ -232,6 +233,8 @@ export function useSessionPersistence({
           },
         },
       );
+
+      if (isAIMode) await flushAiTrace(runRef, 'end'); // the calls made after the last block was saved
 
       console.log('✅ Session aggregates saved:', runRef.id, {
         hitRate, ghostHitRate, blocks: deltaHurstHistory.length,

@@ -26,6 +26,10 @@ async function pressAfterAIChoice(label, askedAtMs, reply) {
   const t0 = process.hrtime.bigint();
   if (extraMs > 0) await new Promise(resolve => setTimeout(resolve, extraMs));
   const waitedMs = Number(process.hrtime.bigint() - t0) / 1e6;
+  if (AI_TRACE.length) { // the press decision is the last call made
+    const e = AI_TRACE[AI_TRACE.length - 1]; e.press_button = label; e.chosen_delay_ms = extraMs; e.waited_ms = Math.round(waitedMs * 10) / 10;
+    await syncTraceEntry(AI_TRACE.length - 1);
+  }
   console.log(`⏱️ AI replied after ${replyMs} ms with "${String(reply).trim().slice(0, 40)}" -> extra delay ${extraMs} ms (waited ${waitedMs.toFixed(1)} ms), pressing "${label}" now`);
   return replyMs + extraMs;
 }
@@ -94,11 +98,36 @@ const AI_INFO = {
   openai_sdk_version: (() => { try { return require('fs').existsSync(require.resolve('openai')) ? JSON.parse(require('fs').readFileSync(require('path').join(require('path').dirname(require.resolve('openai')), 'package.json'), 'utf8')).version : null; } catch (e) { return null; } })(),
 };
 // Every model call goes through here so its returned model name, fingerprint and request id are kept.
+// What kind of call is being made (set by the caller just before it): shown in the trace.
+let traceKind = 'other';
+const AI_TRACE = []; // one entry per model call; mirrored to window.__QART_AI_TRACE__ for the app to save
+async function syncTraceEntry(i) {
+  if (!aiPage) return;
+  try { await aiPage.evaluate((i, e) => { (window.__QART_AI_TRACE__ = window.__QART_AI_TRACE__ || [])[i] = e; }, i, AI_TRACE[i]); } catch (e) { /* page navigating */ }
+}
 async function createChat(params) {
+  const startedAt = Date.now();
   const { data, response } = await openai.chat.completions.create(
     REASONING_EFFORT ? { ...params, reasoning_effort: REASONING_EFFORT } : params
   ).withResponse();
-  noteModelReply(data, response.headers.get('x-request-id'));
+  const requestId = response.headers.get('x-request-id');
+  noteModelReply(data, requestId);
+  const lastUser = [...(params.messages || [])].reverse().find(m => m.role === 'user');
+  AI_TRACE.push({
+    at: new Date().toISOString(),
+    kind: traceKind,
+    prompt: String(lastUser?.content ?? '').slice(0, 600),
+    reply: String(data.choices?.[0]?.message?.content ?? '').slice(0, 600),
+    latency_ms: Date.now() - startedAt,
+    finish_reason: data.choices?.[0]?.finish_reason ?? null,
+    prompt_tokens: data.usage?.prompt_tokens ?? null,
+    completion_tokens: data.usage?.completion_tokens ?? null,
+    reasoning_tokens: data.usage?.completion_tokens_details?.reasoning_tokens ?? null,
+    request_id: requestId,
+    chosen_delay_ms: null,   // filled in for button-press calls
+    waited_ms: null,         // measured wait for those calls
+  });
+  await syncTraceEntry(AI_TRACE.length - 1);
   return data;
 }
 let aiPage = null; // set once the browser page exists
@@ -195,7 +224,7 @@ async function runAISession() {
 
   // Tell the app which pacing this session uses, so it is saved on the session doc.
   console.log(`⏱️ Pacing mode: ${PACING}`);
-  await page.evaluateOnNewDocument((p, info) => { window.__QART_PACING__ = p; window.__QART_AI__ = info; }, PACING, AI_INFO);
+  await page.evaluateOnNewDocument((p, info) => { window.__QART_PACING__ = p; window.__QART_AI__ = info; window.__QART_AI_TRACE__ = []; }, PACING, AI_INFO);
   aiPage = page;
   await page.goto(EXPERIMENT_URL);
 
@@ -218,6 +247,7 @@ async function runAISession() {
   async function askAIToPress(buttonLabel, situation) {
     if (PACING !== 'ai') return 0;
     const prompt = `${situation} The "${buttonLabel}" button is available now. ${AI_PRESS_PROMPT_TAIL}`;
+    traceKind = 'press:' + buttonLabel;
     const askedAt = Date.now();
     const resp = await callOpenAIWithRetry(
       [...conversationHistory.slice(-SEND_HISTORY_LENGTH), { role: 'user', content: prompt }],
@@ -256,6 +286,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
 
     console.log(`🤖 Sending onboarding instructions to ${MODEL}...`);
 
+    traceKind = 'onboarding';
     const onboardingResponse = await createChat({
       model: MODEL,
       max_completion_tokens: MIN_COMPLETION_TOKENS,
@@ -360,6 +391,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
     // Acknowledge target to AI
     const targetPrompt = `Your target color is ${targetFromScreen}. This is what you need to focus on during the quantum data fetches. Acknowledge your target.`;
 
+    traceKind = 'target';
     const targetResponse = await createChat({
       model: MODEL,
       max_completion_tokens: MIN_COMPLETION_TOKENS,
@@ -391,8 +423,6 @@ Respond with a brief acknowledgment that you understand the critical moment is i
   // before aborting; a 5 s limit killed a session at block 47 while the app was still retrying.
   const PULSING_TIMEOUT_MS = 45000;
 
-  let donePhaseHandled = false; // Prevent double-handling the post-session questionnaire
-  let surveyAttempts = 0; // failed submit attempts for the current questionnaire
   let lastActivityTime = Date.now(); // Track time of last meaningful activity
   let lastLoggedIdleWarning = 0; // Prevent spam of idle warnings
 
@@ -472,9 +502,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
           lastAuditProcessed = -1;
           lastBlockEndedAt = null;
           auditSinceLastBlock = false;
-          donePhaseHandled = false;
-          // Reset conversation history so each session's post-questions reflect only
-          // that session's experience — mirrors a human's session-scoped recall.
+          // Reset conversation history so each session starts with a clean conversation.
           conversationHistory.length = 0;
           console.log('🔄 Conversation history cleared for new session');
         }
@@ -489,6 +517,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
 
           console.log('🤖 Prompting AI before quantum fetch...');
 
+          traceKind = 'ready'; // press decision for "I'm Ready" (in 'ai' pacing)
           const readyAskedAt = Date.now();
           const readyResponse = await callOpenAIWithRetry(
             [...conversationHistory.slice(-SEND_HISTORY_LENGTH), { role: 'user', content: readyPrompt }],
@@ -561,6 +590,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
           const pulsingPrompt = `Fetching quantum data NOW. Your target color ${target} fills the screen. Focus.`;
 
           console.log('🤖 Notifying AI about pulsing...');
+          traceKind = 'pulsing';
 
           const pulsingResponse = await callOpenAIWithRetry(
             [...conversationHistory.slice(-SEND_HISTORY_LENGTH), { role: 'user', content: pulsingPrompt }],
@@ -613,6 +643,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
           const totalTrials = screenState.expState.totalTrials ?? '?';
           const restPrompt = `Block ${currentBlockIdx} of ${totalBlocks}. Your Score: ${score}% (${hits}/${trials} HITs). Totals so far: ${totalHits} hits/${totalTrials} trials. Target: ${target}.`;
 
+          traceKind = 'score';
           const restResponse = await callOpenAIWithRetry(
             [...conversationHistory.slice(-SEND_HISTORY_LENGTH), { role: 'user', content: restPrompt }],
             30
@@ -651,153 +682,6 @@ Respond with a brief acknowledgment that you understand the critical moment is i
           console.log('✅ Clicked Continue button\n');
           lastActivityTime = Date.now();
           if (PACING === 'fixed') await new Promise(resolve => setTimeout(resolve, 1000)); // original fixed pause
-        }
-      }
-
-      // Handle post-session questionnaire (done phase)
-      // expState.phase === 'done' is set by the React render; AI-mode shows the form for the agent to fill
-      if (screenState.expState?.phase === 'done' && !donePhaseHandled) {
-        donePhaseHandled = true;
-        console.log(`\n📝 Post-session questionnaire detected — asking ${MODEL} for answers...`);
-        lastActivityTime = Date.now();
-
-        const donePrompt = `The session is complete. Target was ${target}.
-
-Please answer these post-session questions based on your experience during this session. Respond with ONLY a valid JSON object (no prose, no markdown):
-
-{
-  "subjectiveSuccess": <integer 0-10, how connected/resonant you felt with the target>,
-  "focusLevel": <integer 0-10, how focused you were>,
-  "focusStyle": <one of: "active_push", "passive_allow", "meditative", "flow_autopilot", "prefer_not_to_answer">,
-  "auditoryEnvironment": "silence",
-  "focusTarget": <during this session, where was your primary focus? one of: "target_color" (primarily on my target color), "high_score" (primarily on achieving a high score), "both" (equally on both), "neither" (didn't focus strongly on either), "prefer_not_to_answer">,
-  "finalThoughts": <string, optional — any notable sensations or observations, empty string if none>
-}`;
-
-        let answersFromModel = false;
-        let answers = {
-          subjectiveSuccess: 5,
-          focusLevel: 5,
-          focusStyle: 'meditative',
-          auditoryEnvironment: 'silence',
-          focusTarget: 'prefer_not_to_answer',
-          finalThoughts: '',
-        };
-
-        try {
-          const doneResponse = await callOpenAIWithRetry(
-            [...conversationHistory, { role: 'user', content: donePrompt }],
-            200
-          );
-          const responseText = doneResponse.choices[0].message.content;
-          console.log(`🤖 ${MODEL} post-session answers:\n${responseText}\n`);
-
-          conversationHistory.push({ role: 'user', content: donePrompt });
-          conversationHistory.push({ role: 'assistant', content: responseText });
-          if (conversationHistory.length > MAX_HISTORY_LENGTH) {
-            conversationHistory.splice(0, conversationHistory.length - MAX_HISTORY_LENGTH);
-          }
-
-          const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-          answers = { ...answers, ...JSON.parse(jsonMatch ? jsonMatch[0] : responseText) };
-          answersFromModel = true;
-        } catch (e) {
-          console.error('❌ Failed to get/parse GPT answers:', e.message);
-        }
-
-        // Never submit made-up default answers as if the model had given them: skip the form.
-        // The session itself is already saved and marked completed (that happens at the results
-        // phase), so the doc simply has no post_survey. The app cannot go on to another session
-        // without the form being submitted, so this ends the run.
-        if (!answersFromModel) {
-          console.error('⚠️ SKIPPED the post-session questionnaire: the model gave no usable answers. The session doc will have no post_survey.');
-          if (aiConfig.AI_EXIT_WHEN_DONE) {
-            await new Promise(resolve => setTimeout(resolve, 3000)); // let background writes finish
-            await browser.close();
-            process.exit(0);
-          }
-          return;
-        }
-
-        console.log('📝 Filling post-survey form:', answers);
-        await new Promise(resolve => setTimeout(resolve, 800));
-
-        // Fill sliders using React's native input setter (triggers onChange → setTouched).
-        // The form only counts a slider once its value CHANGES, and sliders start at 5, so
-        // move to a different value first, then to the answer.
-        const setSlider = (id, value) => page.evaluate((id, value) => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-          setter.call(el, value);
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-        }, id, value);
-        for (const id of ['subjectiveSuccess', 'focusLevel']) {
-          const target = Number(answers[id]);
-          await setSlider(id, target === 0 ? '1' : '0');
-          await new Promise(resolve => setTimeout(resolve, 200));
-          await setSlider(id, String(target));
-          await new Promise(resolve => setTimeout(resolve, 200));
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 400));
-
-        // Click radio buttons
-        await page.evaluate((focusStyle, auditoryEnv, focusTarget) => {
-          [
-            ['focusStyle', focusStyle],
-            ['auditoryEnvironment', auditoryEnv],
-            ['focusTarget', focusTarget],
-          ].forEach(([name, val]) => {
-            const radio = document.querySelector(`input[type="radio"][name="${name}"][value="${val}"]`);
-            if (radio) radio.click();
-          });
-        }, answers.focusStyle, answers.auditoryEnvironment, answers.focusTarget);
-
-        await new Promise(resolve => setTimeout(resolve, 400));
-
-        // Fill textarea if non-empty
-        if (answers.finalThoughts) {
-          await page.evaluate((val) => {
-            const ta = document.getElementById('finalThoughts');
-            if (!ta) return;
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-            setter.call(ta, val);
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
-            ta.dispatchEvent(new Event('change', { bubbles: true }));
-          }, answers.finalThoughts);
-          await new Promise(resolve => setTimeout(resolve, 400));
-        }
-
-        // Click the submit button
-        await new Promise(resolve => setTimeout(resolve, 800));
-        const submitted = await page.evaluate(() => {
-          const btn = document.querySelector('button[type="submit"]');
-          if (btn) { btn.click(); return true; }
-          return false;
-        });
-
-        // A click is not a submit: validation can block it. Confirm the form actually went away.
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        const blocked = await page.evaluate(() => {
-          if (!document.getElementById('subjectiveSuccess')) return null; // form gone
-          return Array.from(document.querySelectorAll('[aria-invalid="true"]'))
-            .map(el => el.name || el.id);
-        });
-
-        if (submitted && blocked === null) {
-          console.log('✅ Submitted post-session questionnaire\n');
-          surveyAttempts = 0;
-          lastActivityTime = Date.now();
-        } else if (++surveyAttempts < 3) {
-          console.warn(`⚠️ Post-survey not accepted (attempt ${surveyAttempts}); invalid: ${JSON.stringify(blocked)} — will retry`);
-          donePhaseHandled = false; // allow retry
-        } else {
-          console.error(`❌ Post-survey failed ${surveyAttempts} times; invalid: ${JSON.stringify(blocked)} — aborting`);
-          clearInterval(monitorInterval);
-          await browser.close();
-          process.exit(1);
         }
       }
 
