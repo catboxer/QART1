@@ -7,7 +7,7 @@ import { CONTACT_EMAIL, FRIENDLY_TITLE } from '../studyInfo.js';
  * saved it. The ID is the only way to link their later sessions (there is no email), and
  * nobody can recover it for them.
  */
-export default function UserIdScreen({ userId, onConfirmed }) {
+export default function UserIdScreen({ userId, onConfirmed, busy = false }) {
   const [typed, setTyped] = useState('');
   const matches = normalizeUserId(typed) === normalizeUserId(userId);
 
@@ -71,12 +71,12 @@ export default function UserIdScreen({ userId, onConfirmed }) {
 
       <button
         type="button"
-        className={`primary-btn ${matches ? '' : 'looks-disabled'}`}
-        aria-disabled={matches ? 'false' : 'true'}
-        onClick={() => matches && onConfirmed?.()}
+        className={`primary-btn ${matches && !busy ? '' : 'looks-disabled'}`}
+        aria-disabled={matches && !busy ? 'false' : 'true'}
+        onClick={() => matches && !busy && onConfirmed?.()}
         style={{ marginTop: '1.25rem' }}
       >
-        I've written down my ID — Continue
+        {busy ? 'Please wait…' : "I've written down my ID — Continue"}
       </button>
     </div>
   );

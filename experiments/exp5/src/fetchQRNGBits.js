@@ -122,6 +122,11 @@ export async function fetchQRNGBits(nBits, retries = 3) {
           throw new Error(`Invalid response: ${JSON.stringify(data)}`);
         }
 
+        // A short read would silently shrink the block (and its halves): fail and retry instead.
+        if (data.bytes.length !== chunk) {
+          throw new Error(`Short QRNG read: asked for ${chunk} bytes, got ${data.bytes.length}`);
+        }
+
         // Capture the actual provider (outshift / lfdr / anu)
         if (data.source) fetchedSource = data.source;
 
@@ -136,6 +141,9 @@ export async function fetchQRNGBits(nBits, retries = 3) {
         remaining -= chunk;
       }
 
+      if (allBits.length < nBits) {
+        throw new Error(`Short QRNG read: needed ${nBits} bits, got ${allBits.length}`);
+      }
       const result = allBits.slice(0, nBits);
 
       // Compute cryptographic hash for authentication

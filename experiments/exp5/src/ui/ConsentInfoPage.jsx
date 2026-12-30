@@ -132,6 +132,7 @@ export default function ConsentInfoPage({
   onAgree,
   onDecline,
   initialEmail = '',
+  busy = false,
 }) {
   const idBase = useId();
   const [ageConfirmed, setAgeConfirmed] = useState(false);
@@ -181,6 +182,7 @@ export default function ConsentInfoPage({
   };
 
   const handleAgree = () => {
+    if (busy) return; // a submit is already running: ignore a second click
     setSubmitAttempted(true);
     if (!ready) return;
     onAgree?.({
@@ -512,11 +514,11 @@ export default function ConsentInfoPage({
         </button>
         <button
           type="button"
-          className={`primary-btn ${ready ? '' : 'looks-disabled'}`}
-          aria-disabled={ready ? 'false' : 'true'}
+          className={`primary-btn ${ready && !busy ? '' : 'looks-disabled'}`}
+          aria-disabled={ready && !busy ? 'false' : 'true'}
           onClick={handleAgree}
         >
-          I consent and wish to begin
+          {busy ? 'Please wait…' : 'I consent and wish to begin'}
         </button>
       </div>
 

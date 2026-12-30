@@ -280,11 +280,17 @@ export function useSessionPersistence({
       const isFullSession = !!runRef && allRawBitsRef.current.length === C.BLOCKS_TOTAL;
 
       if (isFullSession) {
-        // The session summary (aggregates) is already saved when the last block ends
-        // (fetching effect in useTrialRunner) and again after the post-survey, so it is
-        // not repeated here. The `completed` flag IS set here: for human participants
-        // nothing else sets it until the post-survey is submitted, and someone who stops
-        // before the wrap-up questions has still completed every block.
+        // Save the session aggregates (and raw_bits_b64) here: the score screen goes
+        // straight to results after the last block, so nothing else saves them until the
+        // post-survey is submitted, and a participant who leaves before that would lose them.
+        // The post-survey saves them again afterwards, which just overwrites. The `completed`
+        // flag is set here for the same reason.
+        // Auto and AI sessions are skipped: MainApp's automation effect already saves them.
+        if (!isAutoMode && !isAIMode) {
+          saveSessionAggregates().catch((err) =>
+            console.error('saveSessionAggregates failed (results):', err),
+          );
+        }
         markSessionCompleted(runRef).catch(console.error);
 
         // Participant profile: scalars only — no growing arrays

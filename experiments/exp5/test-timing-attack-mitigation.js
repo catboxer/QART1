@@ -195,11 +195,11 @@ async function main() {
     process.exit(stats.malformed > 0 ? 1 : 0);
   }
 
-  // Aborts caused by QRNG outages are not participant choices; they would dilute the test.
-  const choice = A.filter((a) => a.exitReason !== 'qrng_unavailable');
+  // Aborts caused by QRNG outages or failed saves are not participant choices; they would dilute the test.
+  const choice = A.filter((a) => a.exitReason !== 'qrng_unavailable' && a.exitReason !== 'commit_failed');
   const excluded = A.length - choice.length;
   console.log(`\n🧪 BIAS TEST on ${choice.length} aborted block(s)` +
-    (excluded ? ` (excluded ${excluded} QRNG-outage exit(s))` : ''));
+    (excluded ? ` (excluded ${excluded} QRNG-outage / commit-failure exit(s))` : ''));
 
   if (choice.length === 0) process.exit(0);
 
@@ -221,7 +221,8 @@ async function main() {
   const below = choice.filter((a) => a.hits * 2 < a.n).length;
   const above = choice.filter((a) => a.hits * 2 > a.n).length;
   const tied = choice.length - below - above;
-  const pSign = binomCdfHalf(below, below + above);
+  // One-sided upper tail for "more low than high": P(Below >= below) = P(Above <= above).
+  const pSign = binomCdfHalf(above, below + above);
   console.log(`\n   Blocks below 50%: ${below}   above 50%: ${above}   at 50%: ${tied}`);
   console.log(`   One-sided sign test p (more low than high): ${fmtP(pSign)}`);
 

@@ -13,6 +13,7 @@ export default function PreQuestionnaireScreen({ requireUid, participantHash, go
           // Save the answers so far (merged) under this browser's private
           // participants/{uid} document, with the participant key and the
           // order the pages were shown in.
+          let saved = false;
           try {
             const uidNow = await requireUid();
             await savePreQuestionnairePage(uidNow, {
@@ -26,13 +27,17 @@ export default function PreQuestionnaireScreen({ requireUid, participantHash, go
                 return { attention_checks_passed: a.passed, attention_checks_total: a.total };
               })(),
             });
+            saved = true;
           } catch (e) {
             console.warn('Pre survey save error (non-blocking):', e);
           }
           // After the last page: mark the questionnaire as submitted on THIS
-          // participant's profile (the flag the next visit reads to skip it).
+          // participant's profile (the flag the next visit reads to skip it). Only when the
+          // answers were saved: otherwise the flag would lock out a retry and the answers are lost.
           if (isLast) {
-            if (participantHash) {
+            if (!saved) {
+              console.warn('Questionnaire flag not set: the answers were not saved, so it will be shown again next visit');
+            } else if (participantHash) {
               try {
                 await markQuestionnaireDone(participantHash);
               } catch (e) {

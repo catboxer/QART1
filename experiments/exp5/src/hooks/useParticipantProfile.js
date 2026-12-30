@@ -163,7 +163,11 @@ export function useParticipantProfile() {
           setPastSubjectHits(profile?.total_hits ?? 0);
           setPastDemonTrials(profile?.total_trials ?? 0);
         } catch (err) {
-          console.error('Profile load error (non-blocking):', err);
+          // Not swallowed: continuing without the profile would orphan a returning
+          // participant's session (no identity, session count 0, questionnaire shown again).
+          // The entry screen shows a retry message instead.
+          console.error('Profile load error:', err);
+          throw err;
         }
       } else if (uid) {
         // Fallback: UID → exp5-specific counter on participants/{uid}

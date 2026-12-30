@@ -210,6 +210,14 @@ export default function MainApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, isAutoMode]);
 
+  // A human session that ended early (not every block done) skips the results screen.
+  // (Auto and AI sessions are handled by the auto/AI effect below.)
+  useEffect(() => {
+    if (phase === 'results' && !isAutoMode && !isAIMode && blockIdx < C.BLOCKS_TOTAL) {
+      goToSummary();
+    }
+  }, [phase, isAutoMode, isAIMode, blockIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-mode and AI-mode: Skip consent/questions, auto-restart, and auto-continue rest screens
   useEffect(() => {
     if (!isAutoMode && !isAIMode) return;
@@ -307,7 +315,7 @@ export default function MainApp() {
       }
     } else if (phase === 'preparing_next') {
       // Delayed reset to ensure clean state transition
-      setTimeout(() => {
+      const resetTimer = setTimeout(() => {
         // Reset state
         setRunRef(null);
         setblockIdx(-1);
@@ -334,6 +342,7 @@ export default function MainApp() {
 
         goToOnboarding();
       }, 100);
+      return () => clearTimeout(resetTimer); // a re-run or phase change must not reset state twice
     }
     // Note: blockIdxToPersistRef is a ref, not state, so it doesn't need to be in the dep array
     // All goTo* functions, resetCompletionFlag, setRunRef, lastPersistedBlockRef are stable
@@ -373,11 +382,8 @@ export default function MainApp() {
   }
 
   if (phase === 'consent') {
-    // Auto and AI modes skip consent and questions
-    if (isAutoMode || isAIMode) {
-      goToOnboarding();
-      return null;
-    }
+    // Auto and AI modes skip consent and questions (the auto/AI effect above moves them on)
+    if (isAutoMode || isAIMode) return null;
     return (
       <EntryFlow
         loadParticipant={loadParticipant}
@@ -398,11 +404,8 @@ export default function MainApp() {
 
   // PRE QUESTIONS - Skip for auto/AI modes
   if (phase === 'preQ') {
-    // Auto and AI modes skip questions
-    if (isAutoMode || isAIMode) {
-      goToOnboarding();
-      return null;
-    }
+    // Auto and AI modes skip questions (the auto/AI effect above moves them on)
+    if (isAutoMode || isAIMode) return null;
     return <PreQuestionnaireScreen requireUid={requireUid} participantHash={participantHash} goToOnboarding={goToOnboarding} />;
   }
 
@@ -445,12 +448,9 @@ export default function MainApp() {
 
   // RESULTS
   if (phase === 'results') {
-    // If session exited early (not all blocks completed), skip to summary
+    // If session exited early (not all blocks completed), the effect above sends it to the summary
     const sessionCompleted = blockIdx >= C.BLOCKS_TOTAL;
-    if (!sessionCompleted) {
-      goToSummary();
-      return null;
-    }
+    if (!sessionCompleted) return null;
     return <ResultsScreen deltaHurstHistory={deltaHurstHistory} totals={totals} pastDemonTrials={pastDemonTrials} pastSubjectHits={pastSubjectHits} sessionCount={sessionCount} goToDone={goToDone} />;
   }
 

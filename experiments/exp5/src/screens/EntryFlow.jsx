@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { pkConfig as C } from '../config.js';
 import { saveContactPreferences, saveConsentRecord } from '../lib/database.js';
 import ConsentInfoPage from '../ui/ConsentInfoPage.jsx';
@@ -25,6 +25,35 @@ export default function EntryFlow({ loadParticipant, peekParticipant, resetCompl
   const [newUserId, setNewUserId] = useState(null);
   const [pendingConsent, setPendingConsent] = useState(null);
   const [entryBusy, setEntryBusy] = useState(false);
+  const entryBusyRef = useRef(false); // set at once; state alone lags a render behind a fast double click
+  const [entryError, setEntryError] = useState('');
+
+  // Run one entry action at a time. A second click while one is running is ignored, and any
+  // failure (for example the profile could not be loaded) shows a message and can be retried,
+  // instead of carrying on without the participant's profile.
+  const runEntry = async (fn) => {
+    if (entryBusyRef.current) return;
+    entryBusyRef.current = true;
+    setEntryBusy(true);
+    setEntryError('');
+    try {
+      await fn();
+    } catch (e) {
+      console.error('Entry failed:', e);
+      setEntryError(
+        "We couldn't load your details just now, so nothing was started. " +
+        'Please check your connection and try again.',
+      );
+    } finally {
+      entryBusyRef.current = false;
+      setEntryBusy(false);
+    }
+  };
+  const errorBanner = entryError ? (
+    <div role="alert" style={{ margin: '12px auto', maxWidth: 540, padding: 12, border: '1px solid var(--danger)', borderRadius: 8, color: 'var(--danger)', textAlign: 'center' }}>
+      {entryError}
+    </div>
+  ) : null;
 
   const startEntry = async ({ load, contact, consentVersion }) => {
     // Reset completion state so it's recomputed fresh for this session
@@ -106,52 +135,61 @@ export default function EntryFlow({ loadParticipant, peekParticipant, resetCompl
 
   if (entryStep === 'welcome_back') {
     return (
-      <WelcomeBackPage
-        busy={entryBusy}
-        onContinue={async () => {
-          setEntryBusy(true);
-          try {
-            await startEntry({
-              load: () =>
-                loadParticipant(returning?.email || null, returning?.userId || null),
-              contact: null,
-              consentVersion: null,
-            });
-          } finally {
-            setEntryBusy(false);
+      <>
+        {errorBanner}
+        <WelcomeBackPage
+          busy={entryBusy}
+          onContinue={() =>
+            runEntry(() =>
+              startEntry({
+                load: () =>
+                  loadParticipant(returning?.email || null, returning?.userId || null),
+                contact: null,
+                consentVersion: null,
+              }),
+            )
           }
-        }}
-      />
+        />
+      </>
     );
   }
 
   if (entryStep === 'show_user_id' && newUserId) {
     return (
-      <UserIdScreen
-        userId={newUserId}
-        onConfirmed={() =>
-          startEntry({
-            load: () => loadParticipant(null, newUserId),
-            contact: { email: null, resultsContact: false, futureContact: false },
-            consentVersion: pendingConsent?.consentVersion || null,
-          })
-        }
-      />
+      <>
+        {errorBanner}
+        <UserIdScreen
+          userId={newUserId}
+          busy={entryBusy}
+          onConfirmed={() =>
+            runEntry(() =>
+              startEntry({
+                load: () => loadParticipant(null, newUserId),
+                contact: { email: null, resultsContact: false, futureContact: false },
+                consentVersion: pendingConsent?.consentVersion || null,
+              }),
+            )
+          }
+        />
+      </>
     );
   }
 
   return (
     <div style={{ position: 'relative' }}>
+      {errorBanner}
       <ConsentInfoPage
         initialEmail={prefillEmail}
+        busy={entryBusy}
         onDecline={() => setDeclinedParticipation(true)}
-        onAgree={async ({
+        onAgree={({
           email,
           resultsContact,
           futureContact,
           consentVersion,
           wantsUserId,
-        } = {}) => {
+        } = {}) =>
+          runEntry(async () => {
           if (wantsUserId) {
             // Make a new, unused four-word ID, show it, and only continue once they have
             // typed it back. Nothing is saved until then.
@@ -171,7 +209,8 @@ export default function EntryFlow({ loadParticipant, peekParticipant, resetCompl
             contact: { email, resultsContact, futureContact },
             consentVersion,
           });
-        }}
+          })
+        }
       />
     </div>
   );

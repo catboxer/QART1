@@ -111,7 +111,7 @@ async function createChat(params) {
     REASONING_EFFORT ? { ...params, reasoning_effort: REASONING_EFFORT } : params
   ).withResponse();
   const requestId = response.headers.get('x-request-id');
-  noteModelReply(data, requestId);
+  await noteModelReply(data, requestId);
   const lastUser = [...(params.messages || [])].reverse().find(m => m.role === 'user');
   AI_TRACE.push({
     at: new Date().toISOString(),
@@ -136,17 +136,21 @@ async function pushAIInfo() {
   try { await aiPage.evaluate((info) => { window.__QART_AI__ = info; }, AI_INFO); } catch (e) { /* page navigating: next reply pushes again */ }
 }
 // Call after every model reply.
-function noteModelReply(resp, requestId) {
+async function noteModelReply(resp, requestId) {
   let changed = false;
   if (requestId) { AI_INFO.request_ids.push(requestId); changed = true; }
   if (resp && resp.model && !AI_INFO.returned_models.includes(resp.model)) { AI_INFO.returned_models.push(resp.model); changed = true; }
   if (resp && resp.system_fingerprint && !AI_INFO.system_fingerprints.includes(resp.system_fingerprint)) { AI_INFO.system_fingerprints.push(resp.system_fingerprint); changed = true; }
-  if (changed) pushAIInfo();
+  if (changed) await pushAIInfo();
 }
 
 // Standing instructions, sent as the first message of EVERY call (they never drop out of the
 // window). Set after the onboarding text is read, and extended once the target is known.
 let PINNED_INSTRUCTIONS = null;
+let PINNED_BASE = null; // the pinned text without the target line; the target line is rebuilt per session
+function setPinnedTarget(t) {
+  if (PINNED_BASE) PINNED_INSTRUCTIONS = `${PINNED_BASE}\n\nYour target color is ${t}.`;
+}
 
 // Helper function to call OpenAI with retry logic for rate limits
 async function callOpenAIWithRetry(messages, maxTokens, maxRetries = 5) {
@@ -303,7 +307,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
 
     console.log('🤖 AI acknowledges instructions:', onboardingResponse.choices[0].message.content);
 
-    PINNED_INSTRUCTIONS = `You are participating in a consciousness research experiment. These are the instructions shown on the screen:\n\n${onboardingInstructions}\n\nThe critical moment is immediately before and as you press "I'm Ready", while the quantum data is retrieved and your target color fills the screen - that is when to focus all your intention.`;
+    PINNED_BASE = PINNED_INSTRUCTIONS = `You are participating in a consciousness research experiment. These are the instructions shown on the screen:\n\n${onboardingInstructions}\n\nThe critical moment is immediately before and as you press "I'm Ready", while the quantum data is retrieved and your target color fills the screen - that is when to focus all your intention.`;
 
     // Poll for Continue to become enabled using expState.canContinue (avoids DOM starvation)
     console.log('⏳ Waiting for Continue button to become enabled...');
@@ -347,21 +351,9 @@ Respond with a brief acknowledgment that you understand the critical moment is i
     console.error('❌ Error reading onboarding instructions:', e.message);
   }
 
-  // Wait for rest screen with target and "I'm Ready" button
-  try {
-    console.log('\n🎯 Waiting for rest screen with target...');
-
-    // Wait for "I'm Ready" button to appear
-    await page.waitForSelector('button', { timeout: 10000 });
-
-    // Wait for the target text itself to be on screen (instead of a fixed pause).
-    for (let i = 0; i < 40; i++) {
-      const hasTarget = await page.evaluate(() => document.body.innerText.toUpperCase().includes('YOUR TARGET'));
-      if (hasTarget) break;
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-
-    // Read target from the rest screen
+  // Read this session's target from the screen, pin it, and have the model acknowledge it.
+  // Called at the start of every session: the app draws a fresh random target each time.
+  async function readAndAcknowledgeTarget() {
     const targetFromScreen = await page.evaluate(() => {
       const bodyText = document.body.innerText.toUpperCase(); // app renders "Your Target:"
 
@@ -384,9 +376,9 @@ Respond with a brief acknowledgment that you understand the critical moment is i
 
     console.log(`✅ Target detected: ${targetFromScreen}`);
 
-    // Store target for later use
+    // Store target for later use (the app draws a new one for every session)
     target = targetFromScreen;
-    if (PINNED_INSTRUCTIONS) PINNED_INSTRUCTIONS += `\n\nYour target color is ${targetFromScreen}.`;
+    setPinnedTarget(targetFromScreen);
 
     // Acknowledge target to AI
     const targetPrompt = `Your target color is ${targetFromScreen}. This is what you need to focus on during the quantum data fetches. Acknowledge your target.`;
@@ -402,6 +394,23 @@ Respond with a brief acknowledgment that you understand the critical moment is i
     conversationHistory.push({ role: 'assistant', content: targetResponse.choices[0].message.content });
 
     console.log(`🤖 AI acknowledges target: ${targetResponse.choices[0].message.content}\n`);
+  }
+
+  // Wait for rest screen with target and "I'm Ready" button
+  try {
+    console.log('\n🎯 Waiting for rest screen with target...');
+
+    // Wait for "I'm Ready" button to appear
+    await page.waitForSelector('button', { timeout: 10000 });
+
+    // Wait for the target text itself to be on screen (instead of a fixed pause).
+    for (let i = 0; i < 40; i++) {
+      const hasTarget = await page.evaluate(() => document.body.innerText.toUpperCase().includes('YOUR TARGET'));
+      if (hasTarget) break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+
+    await readAndAcknowledgeTarget();
 
     await new Promise(resolve => setTimeout(resolve, 500));
   } catch (e) {
@@ -413,6 +422,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
   // Monitor loop - checks for rest periods and fetching phase every 500ms
   console.log('👁️ Starting monitoring loop (checking for rest periods and fetching phase)...');
   let lastBlockProcessed = -1; // Start at -1 so block 0 can be processed
+  let lastReadyProcessed = -1; // last block whose "I'm Ready" screen was answered and clicked (no repeat calls if the screen lingers)
   let notifiedPulsing = false; // Track if we've already told AI about pulsing for current block
   let pulsingStartTime = null; // Track when pulsing started
   let lastAuditProcessed = -1; // Track last audit screen we processed
@@ -499,15 +509,18 @@ Respond with a brief acknowledgment that you understand the critical moment is i
             process.exit(1);
           }
           lastBlockProcessed = -1;
+          lastReadyProcessed = -1;
           lastAuditProcessed = -1;
           lastBlockEndedAt = null;
           auditSinceLastBlock = false;
           // Reset conversation history so each session starts with a clean conversation.
           conversationHistory.length = 0;
           console.log('🔄 Conversation history cleared for new session');
+          // The app draws a new random target for every session: read it and tell the model.
+          await readAndAcknowledgeTarget();
         }
 
-        if (currentBlock >= lastBlockProcessed) {
+        if (currentBlock >= lastBlockProcessed && currentBlock > lastReadyProcessed) {
           console.log(`\n🎯 Ready screen detected for block ${currentBlock}`);
 
           // Tell AI about the upcoming fetch
@@ -561,6 +574,7 @@ Respond with a brief acknowledgment that you understand the critical moment is i
 
           if (clicked) {
             console.log('✅ Clicked "I\'m Ready" button - quantum fetch starting...\n');
+            lastReadyProcessed = currentBlock; // only after a real click, so a missed click is retried
             notifiedPulsing = false; // Reset for next pulsing detection
             lastActivityTime = Date.now(); // Update activity time
           }

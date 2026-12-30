@@ -235,16 +235,10 @@ export function useTrialRunner({
   // ── Fetching effect ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (phase !== 'fetching') return;
-    if (blockIdx >= C.BLOCKS_TOTAL) {
-      saveSessionAggregates()
-        .catch(err => console.error('❌ Failed to save session aggregates:', err))
-        .finally(() => goToResults());
-      return;
-    }
-
     let isCancelled = false;
 
     (async () => {
+      let stage = 'qrng'; // which step was running if something throws: 'qrng' or 'commit'
       try {
         const quantumData = await fetchQRNGBits(C.BITS_PER_BLOCK);
         if (isCancelled) return;
@@ -259,16 +253,8 @@ export function useTrialRunner({
           bitCount: quantumData.bits.length,
         };
 
-        // Track provider
-        const src = quantumData.source;
-        qrngProviderSeqRef.current.push(src);
-        if (qrngProviderRef.current === null) {
-          qrngProviderRef.current = src;
-        } else if (qrngProviderRef.current !== src && qrngProviderRef.current !== 'mixed') {
-          qrngProviderRef.current = 'mixed';
-        }
-
         // ANTI-TIMING-ATTACK: commit bits to Firestore before processing
+        stage = 'commit';
         if (runRef) {
           await saveBlockCommit(runRef, blockIdx, {
             blockIdx,
@@ -282,6 +268,17 @@ export function useTrialRunner({
             clientCommitTime: new Date().toISOString(),
             target,
           });
+        }
+        if (isCancelled) return; // effect was torn down during the write: do not also score this block
+
+        // Track provider, only now that the block is committed (a failed commit leaves no
+        // entry, so the provider sequence always lines up with the blocks that were recorded)
+        const src = quantumData.source;
+        qrngProviderSeqRef.current.push(src);
+        if (qrngProviderRef.current === null) {
+          qrngProviderRef.current = src;
+        } else if (qrngProviderRef.current !== src && qrngProviderRef.current !== 'mixed') {
+          qrngProviderRef.current = 'mixed';
         }
 
         allRawBitsRef.current.push(quantumData.bits.split('').map(Number));
@@ -300,7 +297,8 @@ export function useTrialRunner({
         if (!isCancelled) {
           if (runRef) {
             await markSessionExitedEarly(runRef, {
-              exit_reason:         'qrng_unavailable',
+              // A failed Firestore write is not a QRNG outage: keep them apart in the data.
+              exit_reason:         stage === 'commit' ? 'commit_failed' : 'qrng_unavailable',
               exit_error_details:  errorDetails,
               exit_block_index:    blockIdx,
             });

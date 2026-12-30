@@ -1,20 +1,41 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { pkConfig as C } from '../config.js';
 import { FRIENDLY_TITLE } from '../studyInfo.js';
 
 export default function OnboardingScreen({ runRef, isAutoMode, isAIMode, target, uid, ensureRunDoc, setblockIdx, goToRest, autoSessionCount, autoSessionTarget, setAutoSessionTarget }) {
   const canContinue = !!runRef; // Live mode - no tapes needed
 
-  // Show auto-mode status if active
-  if (isAutoMode) {
-    // Auto-start when runRef is ready OR when target is assigned (for subsequent sessions).
-    // uid guard prevents racing with useParticipantProfile's sign-in effect.
-    if ((canContinue || target) && uid) {
-      ensureRunDoc().then(() => {
+  // Auto-mode start: once runRef is ready OR the target is assigned (for subsequent sessions),
+  // create the run doc, then go to rest (auto-mode then triggers fetching). Runs once per visit
+  // to this screen. The uid guard prevents racing with useParticipantProfile's sign-in effect.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!isAutoMode || autoStartedRef.current) return;
+    if (!((canContinue || target) && uid)) return;
+    autoStartedRef.current = true;
+    ensureRunDoc()
+      .then(() => {
         setblockIdx(0); // Initialize to 0 for first block
         goToRest();
-      }); // Go to rest, then auto-mode will trigger fetching
+      })
+      .catch((err) => {
+        autoStartedRef.current = false; // allow a retry on the next change
+        console.error('❌ AUTO-MODE: Failed to initialize runRef:', err);
+      });
+  }, [isAutoMode, canContinue, target, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // AI mode: create the run doc early so Continue is enabled (the AI still has to click it).
+  // MainApp has the same effect; ensureRunDoc de-duplicates, so this is only a backup.
+  useEffect(() => {
+    if (isAIMode && !canContinue && target && uid) {
+      ensureRunDoc().catch((err) =>
+        console.error('❌ AI-MODE: Failed to initialize runRef:', err),
+      );
     }
+  }, [isAIMode, canContinue, target, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show auto-mode status if active
+  if (isAutoMode) {
 
     const isComplete = autoSessionCount >= autoSessionTarget;
 
@@ -85,17 +106,6 @@ export default function OnboardingScreen({ runRef, isAutoMode, isAIMode, target,
           </p>
         )}
       </div>
-    );
-  }
-
-  // AI mode — auto-initialize runRef to enable Continue button (but still require AI to click it)
-  // Mirrors exp4's proven approach: render-body call is belt-and-suspenders alongside the useEffect.
-  if (isAIMode && !canContinue && target && uid) {
-    ensureRunDoc().catch((err) =>
-      console.error(
-        '❌ AI-MODE: Failed to initialize runRef:',
-        err,
-      ),
     );
   }
 

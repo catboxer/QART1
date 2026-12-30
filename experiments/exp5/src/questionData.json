@@ -33,6 +33,10 @@
       "id": "neurodivergence",
       "question": "Do any of the following describe how you process the world? Select all that apply.",
       "type": "checkbox",
+      "exclusiveValues": [
+        "none",
+        "prefer_not_to_answer"
+      ],
       "options": [
         {
           "label": "ADHD / ADD",
