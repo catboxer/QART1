@@ -171,8 +171,7 @@ export default function OnboardingScreen({ runRef, isAutoMode, isAIMode, target,
             to score over 50% as often as possible.
           </li>
           <li>
-            During breaks take a moment to breathe and clear your
-            mind.
+            During breaks take a moment to breathe and relax.
           </li>
         </ul>
       </div>
