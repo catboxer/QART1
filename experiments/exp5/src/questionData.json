@@ -1340,34 +1340,60 @@
       "rightLabel": "Strong Connection"
     },
     {
-      "id": "focusLevel",
-      "question": "How focused were you? (0 = distracted, 10 = lasered in)",
-      "type": "slider",
-      "min": 0,
-      "max": 10,
-      "leftLabel": "Distracted",
-      "rightLabel": "Lasered In"
-    },
-    {
-      "id": "focusStyle",
-      "question": "Primary mental approach:",
+      "id": "attentionStyle",
+      "question": "How would you describe your attention during the session?",
       "type": "radio",
       "options": [
         {
-          "label": "Active: Pushing / Willing",
-          "value": "active_push"
+          "label": "Steady: held on one thing almost the whole time",
+          "value": "steady"
         },
         {
-          "label": "Passive: Allowing / Observing",
-          "value": "passive_allow"
+          "label": "Effortful: I had to keep working to hold my attention on it",
+          "value": "effortful"
         },
         {
-          "label": "Meditative: Present / Non-attached",
+          "label": "Open: aware of everything, fixed on nothing in particular",
+          "value": "open"
+        },
+        {
+          "label": "Mostly elsewhere: I wasn't really paying attention",
+          "value": "elsewhere"
+        },
+        {
+          "label": "Prefer not to answer",
+          "value": "prefer_not_to_answer"
+        }
+      ]
+    },
+    {
+      "id": "stateStyle",
+      "question": "How would you describe your state during the session?",
+      "type": "radio",
+      "options": [
+        {
+          "label": "Meditative (calm, present)",
           "value": "meditative"
         },
         {
-          "label": "Flow / Auto-pilot: Effortless / Zoned out",
-          "value": "flow_autopilot"
+          "label": "Absorbed in flow",
+          "value": "flow"
+        },
+        {
+          "label": "Tense and straining",
+          "value": "tense"
+        },
+        {
+          "label": "Restless",
+          "value": "restless"
+        },
+        {
+          "label": "Tired or sleepy",
+          "value": "tired"
+        },
+        {
+          "label": "Something else or mixed",
+          "value": "other_mixed"
         },
         {
           "label": "Prefer not to answer",
@@ -1424,6 +1450,10 @@
           "value": "rng_process"
         },
         {
+          "label": "The spinner",
+          "value": "spinner"
+        },
+        {
           "label": "My breath or body",
           "value": "breath_body"
         },
@@ -1436,7 +1466,7 @@
           "value": "letting_go"
         },
         {
-          "label": "My mind wandered, or something else",
+          "label": "Something else",
           "value": "wandering_other"
         },
         {
