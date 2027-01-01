@@ -1408,24 +1408,36 @@
     },
     {
       "id": "focusTarget",
-      "question": "During this session, where was your primary focus?",
+      "question": "During this session, what was your main focus?",
       "type": "radio",
       "options": [
         {
-          "label": "I focused primarily on my target color",
+          "label": "The target color itself (seeing or imagining it)",
           "value": "target_color"
         },
         {
-          "label": "I focused primarily on achieving a high score",
+          "label": "Getting a high score or a good result",
           "value": "high_score"
         },
         {
-          "label": "I focused equally on both",
-          "value": "both"
+          "label": "The random number generator or the process behind it",
+          "value": "rng_process"
         },
         {
-          "label": "I didn't focus strongly on either",
-          "value": "neither"
+          "label": "My breath or body",
+          "value": "breath_body"
+        },
+        {
+          "label": "My surroundings or environment",
+          "value": "environment"
+        },
+        {
+          "label": "Letting go of any particular focus",
+          "value": "letting_go"
+        },
+        {
+          "label": "My mind wandered, or something else",
+          "value": "wandering_other"
         },
         {
           "label": "Prefer not to answer",
