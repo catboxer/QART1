@@ -45,9 +45,6 @@ export default function AuditScreen({ completedBlockIdx, isAIMode, auditFinished
         >
           Take a moment to breathe and relax...
         </p>
-        <p style={{ fontSize: 14, color: '#6b7280' }}>
-          Clear your mind. Let go of any focus or intention.
-        </p>
       </div>
 
       {/* Continue button */}
